@@ -14,13 +14,22 @@ from .store import append_record, completed_uids, make_record, results_path
 from .task import best_subspan_em, build_prompt
 
 
-async def run_batch(instances: list[Instance], model: str, out_path: Path | None = None, concurrency: int = 8, **kw: Any) -> Path:
+async def run_batch(
+    instances: list[Instance],
+    model: str,
+    out_path: Path | None = None,
+    concurrency: int = 8,
+    position: int | None = None,
+    **kw: Any,
+) -> Path:
     """문항들을 모델에 보내고, 답할 때마다 결과 파일에 한 줄씩 덧붙인다.
 
     - 이어서 실행: 결과 파일에 이미 '에러 없이' 답한 uid는 건너뛴다. 중간에 끊겨도 같은 호출을 다시 하면
       남은 문항과 실패한 문항만 돈다.
     - 에러가 나도 멈추지 않는다: 실패한 호출은 error 필드를 채워 기록하고 다음 문항으로 넘어간다.
     - concurrency: 이 모델에 동시에 보내는 요청 수. 서버 OLLAMA_NUM_PARALLEL 이하로.
+    - position: 터미널에서 여러 모델을 동시에 돌릴 때 진행 막대를 몇 번째 줄에 그릴지 (0, 1, 2 ...).
+      안 주면 막대들이 한 줄에서 서로 덮어쓴다. 노트북에서는 무시해도 됨.
     - kw: call_llm 으로 그대로 전달 (api_base, num_ctx, think 등).
     """
     out_path = out_path or results_path(model)
@@ -42,5 +51,5 @@ async def run_batch(instances: list[Instance], model: str, out_path: Path | None
                     output, usage, err, correct = "", {}, f"{type(e).__name__}: {e}", None
             append_record(f, make_record(inst, model, output, usage, err, correct))
 
-        await tqdm.gather(*(one(i) for i in todo), desc=model)
+        await tqdm.gather(*(one(i) for i in todo), desc=model, position=position, dynamic_ncols=True)
     return out_path

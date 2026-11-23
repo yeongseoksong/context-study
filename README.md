@@ -53,7 +53,7 @@ cd experiments && uv sync
 cp .env.example .env            # LAB_SSH_USER 를 본인 서버 계정으로
 ssh-copy-id -p 1022 <user>@223.194.92.152   # (선택) 터널 띄울 때 비밀번호 생략
 ```
-데이터 받기 (`data/raw/litm`, 245MB):
+데이터 (`data/raw/litm`, 245MB): **처음 실행 때 자동으로 받는다** (`data.ensure_qa_data`, git 필요). 수동으로 받으려면:
 ```bash
 git clone --depth 1 --filter=blob:none --sparse https://github.com/nelson-liu/lost-in-the-middle.git data/raw/litm \
   && git -C data/raw/litm sparse-checkout set qa_data src/lost_in_the_middle/prompts
@@ -97,7 +97,7 @@ uv run python scripts/run_u_curve.py
 # 모델 호출 없이 쌓인 결과로 표·그래프·U자 판정만
 uv run python scripts/run_u_curve.py --analyze-only
 ```
-서버에 코드·데이터가 있어야 한다 (git clone + 위 "데이터 받기"). 서버에서 돌린 결과(`results/litm/*.jsonl`)는 서버 쪽 파일에 쌓이므로, 끝나면 커밋·푸시하거나 내 PC로 복사해 온다. 그 사이 내 PC에서 같은 모델 실험을 돌리지 말 것 (결과 파일이 갈라짐).
+서버에 코드가 있어야 한다 (git clone; 데이터는 첫 실행 때 자동으로 받음). 서버에서 돌린 결과(`results/litm/*.jsonl`)는 서버 쪽 파일에 쌓이므로, 끝나면 커밋·푸시하거나 내 PC로 복사해 온다. 그 사이 내 PC에서 같은 모델 실험을 돌리지 말 것 (결과 파일이 갈라짐).
 
 ### 문제 해결
 | 증상 | 원인 / 해결 |

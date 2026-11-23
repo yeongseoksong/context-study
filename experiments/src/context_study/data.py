@@ -8,10 +8,14 @@ from __future__ import annotations
 import gzip
 import json
 import random
+import subprocess
 from dataclasses import dataclass, field
 from typing import Any
 
 from .paths import QA_DIR
+
+DATA_REPO = "https://github.com/nelson-liu/lost-in-the-middle.git"
+LITM_DIR = QA_DIR.parent  # data/raw/litm (논문 저장소 sparse clone)
 
 # 논문 그래프에 나온 정답 문서 위치 (0-indexed). 예: 20문서 → 1, 5, 10, 15, 20번째
 PAPER_GOLD_POSITIONS = {10: [0, 4, 9], 20: [0, 4, 9, 14, 19], 30: [0, 4, 9, 14, 19, 24, 29]}
@@ -36,6 +40,21 @@ class Instance:
     condition: dict[str, Any] = field(default_factory=dict)
 
 
+def ensure_qa_data() -> None:
+    """data/raw/litm 이 없으면 논문 저장소에서 qa_data/ 만 받아온다 (git sparse clone, 약 245MB, 한 번만).
+
+    data/ 는 gitignore 라 git clone 으로는 안 따라온다. 새 PC·서버에서 처음 돌릴 때 자동으로 채워진다.
+    """
+    if QA_DIR.exists():
+        return
+    if LITM_DIR.exists() and any(LITM_DIR.iterdir()):
+        raise FileNotFoundError(f"{LITM_DIR} 는 있는데 qa_data/ 가 없음 → 지우고 다시 실행하거나 README의 데이터 받기 참고")
+    print(f"데이터 없음 → {DATA_REPO} 에서 qa_data/ 받는 중 ({LITM_DIR}, 약 245MB, 처음 한 번만)")
+    LITM_DIR.parent.mkdir(parents=True, exist_ok=True)
+    subprocess.run(["git", "clone", "--depth", "1", "--filter=blob:none", "--sparse", DATA_REPO, str(LITM_DIR)], check=True)
+    subprocess.run(["git", "-C", str(LITM_DIR), "sparse-checkout", "set", "qa_data", "src/lost_in_the_middle/prompts"], check=True)
+
+
 def load_with_gold_at(n_docs: int, gold_pos: int, limit: int | None = None, seed: int = 0) -> list[Instance]:
     """문서 n_docs개 중 정답 문서를 gold_pos(0-indexed) 위치에 둔 문항 목록을 만든다.
 
@@ -48,6 +67,7 @@ def load_with_gold_at(n_docs: int, gold_pos: int, limit: int | None = None, seed
     """
     if not 0 <= gold_pos < n_docs:
         raise ValueError(f"gold_pos must be in [0, {n_docs - 1}], got {gold_pos}")
+    ensure_qa_data()
     path = QA_DIR / f"{n_docs}_total_documents" / f"nq-open-{n_docs}_total_documents_gold_at_0.jsonl.gz"
     with gzip.open(path, "rt", encoding="utf-8") as f:
         rows = [json.loads(line) for line in f]

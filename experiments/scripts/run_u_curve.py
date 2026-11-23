@@ -133,7 +133,11 @@ async def main() -> int:
         print(f"\n== 서버 점검 ({args.api})")
         await asyncio.gather(*(check_setup(m, **kw) for m, kw in runs))
         print("\n== 실행 (세 모델 동시, 중단해도 다시 실행하면 남은 것만)")
-        await asyncio.gather(*(run_batch(instances, m, concurrency=args.concurrency, **kw) for m, kw in runs))
+        # position=k: 모델마다 진행 막대를 다른 줄에 → 세 줄이 각각 갱신됨
+        await asyncio.gather(*(
+            run_batch(instances, m, concurrency=args.concurrency, position=k, **kw) for k, (m, kw) in enumerate(runs)
+        ))
+        print("\n" * len(runs))  # 막대 아래로 커서 이동
 
     return 0 if analyze(runs, instances) else 1
 
