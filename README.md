@@ -83,6 +83,22 @@ for g in g5 g6 g7; do curl -s localhost:11435/$g/api/ps | head -c 120; echo; don
 - `num_ctx: 8192`: Ollama가 긴 프롬프트를 경고 없이 자르는 것 방지 (`check_setup`이 점검)
 - `CONCURRENCY`(노트북) = 서버 `OLLAMA_NUM_PARALLEL`(compose, 현재 4)
 
+### 스크립트로 돌리기 (서버에서 직접, PC 꺼도 계속 실행)
+[scripts/run_u_curve.py](scripts/run_u_curve.py)는 노트북 02와 같은 실험 (같은 uid → 결과 파일 공유, 서로 이어서 실행 가능). 설정을 바꾸면 두 곳을 같이 바꾼다.
+```bash
+# 서버에서 (터널 불필요: Caddy에 직접), tmux 안에서 실행 → Ctrl+B, D 로 빠져나와도 계속 돔
+ssh -p 1022 <user>@223.194.92.152
+tmux new -s litm
+cd ~/context-study && uv sync --project experiments
+uv run --project experiments python scripts/run_u_curve.py --api http://localhost:22222
+
+# 내 PC에서 (터널 필요)
+uv run --project experiments python scripts/run_u_curve.py
+# 모델 호출 없이 쌓인 결과로 표·그래프·U자 판정만
+uv run --project experiments python scripts/run_u_curve.py --analyze-only
+```
+서버에 코드·데이터가 있어야 한다 (git clone + 위 "데이터 받기"). 서버에서 돌린 결과(`results/litm/*.jsonl`)는 서버 쪽 파일에 쌓이므로, 끝나면 커밋·푸시하거나 내 PC로 복사해 온다. 그 사이 내 PC에서 같은 모델 실험을 돌리지 말 것 (결과 파일이 갈라짐).
+
 ### 문제 해결
 | 증상 | 원인 / 해결 |
 |---|---|

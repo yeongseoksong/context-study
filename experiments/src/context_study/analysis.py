@@ -38,6 +38,22 @@ def accuracy_by_condition(df: pd.DataFrame) -> pd.DataFrame:
     return out
 
 
+def accuracy_table(df: pd.DataFrame) -> pd.DataFrame:
+    """조건(행) × 모델(열) 정확도 표. 행 순서: closedbook, oracle, 문서 수·위치 오름차순 (gold 1, 2, ...)."""
+    acc = accuracy_by_condition(df)
+
+    def order(label: str) -> tuple[int, int]:
+        if label == "closedbook":
+            return (-2, 0)
+        if label == "oracle":
+            return (-1, 0)
+        n, pos = label.split("docs @ gold ")
+        return (int(n), int(pos))
+
+    rows = sorted(acc["condition"].unique(), key=order)
+    return acc.pivot(index="condition", columns="model", values="acc").reindex(rows)
+
+
 def accuracy_summary_rows(df: pd.DataFrame) -> list[dict]:
     """(모델, 모드, 문서 수, 위치)별 정확도를 요약 JSON 행 형식으로. report.export_summary 가 쓴다.
 

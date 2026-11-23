@@ -20,7 +20,10 @@ experiments/            uv project (Python 3.12) — the ONLY Python code. .env 
   jupyter/              where experiments are configured and run
     02_u_curve_current_models.ipynb   main experiment: 3 models × 20 docs × all 20 gold positions + closed-book/oracle → u_shape_test
     01_reproduce_litm.ipynb           pick-and-run conditions (10/30 docs, paper positions)
-scripts/tunnel.sh       SSH tunnel to the lab server (required for every model call)
+scripts/tunnel.sh       SSH tunnel to the lab server (required for every model call from a PC)
+scripts/run_u_curve.py  script copy of notebook 02 (user asked for the duplicate) for unattended runs on the server:
+                        `uv run --project experiments python scripts/run_u_curve.py --api http://localhost:22222`.
+                        Same uids/results files as the notebook. Keep its config in sync with notebook 02.
 server/                 lab server docker-compose.yaml + Caddyfile (deployed copy lives at ~/compose on the server)
 data/raw/litm/          sparse clone of github.com/nelson-liu/lost-in-the-middle (gitignored, 245MB)
 results/litm/<model>.jsonl   raw model outputs — source of truth + resume cache (committed)
