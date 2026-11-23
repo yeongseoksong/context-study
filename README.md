@@ -103,11 +103,18 @@ for g in g5 g6 g7; do curl -s localhost:11435/$g/api/ps | head -c 120; echo; don
 `gold_pos`는 1-indexed(논문 그래프와 동일), baseline은 `null`.
 
 ## 코드 (experiments/src/context_study)
-| file | |
-|---|---|
-| `litm.py` | 데이터 로드(`load_with_gold_at`), 프롬프트, 메트릭 |
-| `runner.py` | LiteLLM 호출(`call_llm`), resumable 실행(`run_batch`), `check_setup` |
-| `analysis.py` | 조건·위치별 정확도 + 95% CI, U-curve, `u_shape_test`, summary export |
+역할별 3계층. 의존은 위 → 아래 한 방향 (데이터 계층은 다른 계층을 모름).
+
+| 계층 | file | 내용 |
+|---|---|---|
+| 설정 | `paths.py` | 경로 (`QA_DIR`, `RESULTS_DIR`, `SUMMARY_PATH`) |
+| 데이터 | `data.py` | `Instance`, `load_with_gold_at`, `PAPER_GOLD_POSITIONS` |
+| | `task.py` | 프롬프트(`build_prompt`), 채점(`best_subspan_em`) — 논문 원문 그대로, 바꾸지 말 것 |
+| 실험 | `llm.py` | 모델 호출(`call_llm`), 서버 점검(`check_setup`) |
+| | `runner.py` | `run_batch`: 호출 → 채점 → 기록 조율, 이어서 실행 |
+| 결과 | `store.py` | 결과 jsonl 형식, 읽기/쓰기(`results_path`, `load_results`, 완료 uid) |
+| | `analysis.py` | 조건·위치별 정확도 + 95% CI, `u_shape_test` (DataFrame → DataFrame) |
+| | `report.py` | U자 곡선 그래프(`plot_u_curve`), 요약 JSON(`export_summary`) |
 
 ## 확장 실험 (TODO)
 노트북에서 `Instance` 리스트만 새로 구성하면 `run_batch`/analysis 재사용.

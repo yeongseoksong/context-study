@@ -10,7 +10,13 @@ Reproduction of *Lost in the Middle* (Liu et al., 2023) multi-document QA. Immed
 
 ```
 experiments/            uv project (Python 3.12) — the ONLY Python code. .env lives here.
-  src/context_study/    reusable primitives only: litm.py, runner.py, analysis.py
+  src/context_study/    reusable primitives only, split by layer (imports flow one way, top → bottom):
+    paths.py              paths (QA_DIR, RESULTS_DIR, SUMMARY_PATH); imports nothing
+    data.py   task.py     data layer: Instance + load_with_gold_at / build_prompt + best_subspan_em (paper-verbatim)
+    llm.py    runner.py   experiment layer: call_llm + check_setup / run_batch (orchestrates llm → task → store)
+    store.py              results layer: jsonl record format, results_path, completed_uids, load_results
+    analysis.py           results layer: pure DataFrame aggregation + u_shape_test (no file I/O)
+    report.py             results layer: plot_u_curve, export_summary
   jupyter/              where experiments are configured and run
     02_u_curve_current_models.ipynb   main experiment: 3 models × 20 docs × all 20 gold positions + closed-book/oracle → u_shape_test
     01_reproduce_litm.ipynb           pick-and-run conditions (10/30 docs, paper positions)
@@ -26,7 +32,8 @@ results/summary/litm.json    small aggregate written by export_summary() — the
 
 ## Where code goes
 
-- `src/` holds building blocks only: data loading (`load_with_gold_at`), prompt, metric, `call_llm`, `run_batch`, `check_setup`, analysis/export.
+- `src/` holds building blocks only, and the user wants them kept separated by role (data / experiment / results layers, see Layout). Put new code in the module for its layer; don't let a lower layer import a higher one (e.g. `data`/`task` must not import `llm`/`store`), and keep file I/O out of `analysis.py`. The jsonl record schema lives only in `store.make_record`.
+- `Instance` is data only; the prompt string comes from `task.build_prompt(inst)` (there is no `inst.prompt`).
 - Experiment configuration lives in the notebook, not in `src/`: which conditions, positions, `LIMIT`, `SEED`, model kwargs, and how closed-book/oracle instances are derived. The user explicitly moved builder functions and the CLI out of `src/`; don't add them back. Repeatable runs will later go in a `scripts/` folder that calls the same `src/` functions.
 - A new experiment means building a new `list[Instance]` in the notebook. `run_batch` and `analysis` are reused unchanged.
 
