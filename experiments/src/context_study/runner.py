@@ -30,7 +30,7 @@ async def call_llm(prompt: str, model: str, max_tokens: int = 100, **kw: Any) ->
         temperature=0.0,
         max_tokens=max_tokens,
         num_retries=3,
-        timeout=300,
+        timeout=60,
         **kw,
     )
     return r.choices[0].message.content or "", r.usage.model_dump()

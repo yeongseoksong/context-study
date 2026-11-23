@@ -1,0 +1,7 @@
+{
+  // Python project lives in experiments/ (uv), so its venv is not at the workspace root.
+  "python.defaultInterpreterPath": "${workspaceFolder}/experiments/.venv/bin/python",
+  "python.terminal.activateEnvironment": true,
+  // Run notebooks with experiments/ as cwd (same as `cd experiments && uv run ...`).
+  "jupyter.notebookFileRoot": "${workspaceFolder}/experiments"
+}

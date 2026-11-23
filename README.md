@@ -20,18 +20,23 @@ results/
 cd experiments && uv sync
 ssh -N -L 11435:localhost:11434 <user>@<lab-server>      # 연구실 서버 (별도 터미널)
 echo 'OLLAMA_API_BASE=http://localhost:11435' >> .env
-
-uv run litm-run --model ollama_chat/qwen3:8b --n-docs 20 --limit 200 --closedbook --oracle \
-    --extra '{"think": false, "num_ctx": 8192}'
 ```
-또는 [experiments/jupyter/01_reproduce_litm.ipynb](experiments/jupyter/01_reproduce_litm.ipynb) — 조건별(closed-book / oracle / 위치 sweep) 실행 + U-curve.
+[experiments/jupyter/01_reproduce_litm.ipynb](experiments/jupyter/01_reproduce_litm.ipynb)에서 실행.
+실험 설정(모델, 문항 수, 조건, 위치)은 노트북에서 정하고, `src/`는 재사용 부품만 제공.
+
+| 셀 | |
+|---|---|
+| 설정 | `MODEL`, `KW`, `LIMIT`, `SEED`, `CONCURRENCY` |
+| `check_setup` | 빈 답 / 프롬프트 잘림 점검 |
+| Closed-book / Oracle / 위치 sweep | 조건별로 필요한 셀만 실행 |
+| 결과 | 조건별 정확도, U-curve, `export_summary()` |
 
 - `think: false`: Qwen3가 100토큰을 thinking에 다 써서 빈 답이 나오는 것 방지
 - `num_ctx: 8192`: Ollama가 긴 프롬프트를 경고 없이 자르는 것 방지
-- 시작할 때 `check_setup`이 위 두 문제를 자동 점검, 끝나면 `results/summary/litm.json` 갱신
 - 결과는 `results/litm/<model>.jsonl`에 append, 재실행 시 남은 것만 호출
-- `--limit`은 seed 고정 → 모든 조건에서 같은 질문 집합
-- `--concurrency`는 서버의 `OLLAMA_NUM_PARALLEL` 이하로
+- 같은 `SEED` → 모든 조건에서 같은 질문 집합
+- `CONCURRENCY`는 서버의 `OLLAMA_NUM_PARALLEL` 이하로
+- 나중에 반복 실행이 필요해지면 `scripts/`에서 같은 `src/` 함수를 호출
 
 ## summary/litm.json 형식
 ```json
@@ -44,12 +49,12 @@ uv run litm-run --model ollama_chat/qwen3:8b --n-docs 20 --limit 200 --closedboo
 ## 코드 (experiments/src/context_study)
 | file | |
 |---|---|
-| `litm.py` | 데이터 로드, 프롬프트, 메트릭, 조건 구성 (sweep / closed-book / oracle) |
-| `runner.py` | LiteLLM 호출, resumable 실행, check_setup, CLI |
+| `litm.py` | 데이터 로드(`load_with_gold_at`), 프롬프트, 메트릭 |
+| `runner.py` | LiteLLM 호출(`call_llm`), resumable 실행(`run_batch`), `check_setup` |
 | `analysis.py` | 조건·위치별 정확도 + 95% CI, U-curve, summary export |
 
 ## 확장 실험 (TODO)
-`Instance` 리스트를 만드는 함수만 추가하면 runner/analysis 재사용.
+노트북에서 `Instance` 리스트만 새로 구성하면 `run_batch`/analysis 재사용.
 
 | 실험 | 구성 |
 |---|---|
