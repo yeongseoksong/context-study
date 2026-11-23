@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Any
 
 import litellm
-from tqdm.asyncio import tqdm_asyncio
+from tqdm.auto import tqdm  # notebook: one widget bar per concurrent run_batch
 
 from .litm import RESULTS_DIR, Instance, best_subspan_em, load_with_gold_at
 
@@ -91,5 +91,5 @@ async def run_batch(instances: list[Instance], model: str, out_path: Path | None
             f.write(json.dumps(rec, ensure_ascii=False) + "\n")
             f.flush()
 
-        await tqdm_asyncio.gather(*(one(i) for i in todo), desc=model)
+        await tqdm.gather(*(one(i) for i in todo), desc=model)
     return out_path

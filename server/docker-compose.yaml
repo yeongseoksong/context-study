@@ -1,0 +1,84 @@
+# 연구실 서버 ~/compose/docker-compose.yaml 원본. GPU 1장당 Ollama 1개, 모델 1개.
+# 외부 포트는 Caddy 22222 하나: /g5 /g6 /g7 → 각 Ollama (Caddyfile). Ollama 포트는 밖에 안 염.
+#   반영: scp -P 1022 server/docker-compose.yaml server/Caddyfile ys@223.194.92.152:~/compose/
+#         ssh -p 1022 ys@223.194.92.152 'cd ~/compose && docker compose up -d --remove-orphans'
+#   GPU ↔ 모델 매핑은 두 곳: 아래 warmup 의 PRELOAD, 노트북 MODELS 의 api_base. 둘을 맞출 것.
+#   warmup 로그: docker logs ollama-warmup
+x-ollama: &ollama
+  image: ollama/ollama:latest
+  volumes:
+    - ollama_data:/root/.ollama          # 모델 파일 공유 (한 번만 pull)
+  environment:
+    - OLLAMA_MAX_LOADED_MODELS=1          # 인스턴스당 모델 1개 = GPU 1장
+    - OLLAMA_NUM_PARALLEL=4               # 모델당 동시 요청 수 (노트북 CONCURRENCY와 맞춤)
+    - OLLAMA_KEEP_ALIVE=-1                # 언로드 안 함 (실험 중 재로딩 방지)
+    - OLLAMA_CONTEXT_LENGTH=8192          # 노트북 num_ctx와 동일 → 어떤 경로로 로드돼도 재로딩 없음
+  healthcheck:
+    test: ["CMD", "ollama", "list"]
+    interval: 5s
+    timeout: 5s
+    retries: 30
+  restart: unless-stopped
+
+services:
+  caddy:
+    image: caddy:2
+    container_name: ollama-router
+    ports: ["22222:80"]
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+    depends_on: [ollama-g5, ollama-g6, ollama-g7]
+    restart: unless-stopped
+
+  # compose up 때 한 번: 각 Ollama가 healthy 되면 모델 pull(없을 때만) + GPU에 로드 후 종료
+  warmup:
+    image: curlimages/curl:8.11.1
+    container_name: ollama-warmup
+    depends_on:
+      ollama-g5: {condition: service_healthy}
+      ollama-g6: {condition: service_healthy}
+      ollama-g7: {condition: service_healthy}
+    environment:
+      - PRELOAD=ollama-g5=llama3.1:8b ollama-g6=qwen3:8b ollama-g7=gemma2:9b
+      - NUM_CTX=8192
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        for pair in $$PRELOAD; do
+          (
+            host=$${pair%%=*}; model=$${pair#*=}
+            curl -sf http://$$host:11434/api/pull -d "{\"model\":\"$$model\",\"stream\":false}" >/dev/null \
+              && curl -sf http://$$host:11434/api/generate -d "{\"model\":\"$$model\",\"keep_alive\":-1,\"options\":{\"num_ctx\":$$NUM_CTX}}" >/dev/null \
+              && echo "ok   $$host  $$model" || echo "FAIL $$host  $$model"
+          ) &
+        done
+        wait
+    restart: "no"
+
+  ollama-g5:                              # llama3.1:8b
+    <<: *ollama
+    container_name: ollama-g5
+    deploy:
+      resources:
+        reservations:
+          devices: [{driver: nvidia, device_ids: ["5"], capabilities: [gpu]}]
+
+  ollama-g6:                              # qwen3:8b
+    <<: *ollama
+    container_name: ollama-g6
+    deploy:
+      resources:
+        reservations:
+          devices: [{driver: nvidia, device_ids: ["6"], capabilities: [gpu]}]
+
+  ollama-g7:                              # gemma2:9b
+    <<: *ollama
+    container_name: ollama-g7
+    deploy:
+      resources:
+        reservations:
+          devices: [{driver: nvidia, device_ids: ["7"], capabilities: [gpu]}]
+
+volumes:
+  ollama_data:
+    name: compose_ollama_data             # 기존 볼륨(모델 이미 받아둔 것) 그대로 사용

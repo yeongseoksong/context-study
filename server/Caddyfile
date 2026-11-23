@@ -1,0 +1,16 @@
+# :22222 하나로 받아서 경로 prefix로 GPU별 Ollama에 분배 (prefix는 떼고 전달)
+#   http://<host>:22222/g5/api/chat → ollama-g5:11434/api/chat
+:80 {
+	handle_path /g5/* {
+		reverse_proxy ollama-g5:11434
+	}
+	handle_path /g6/* {
+		reverse_proxy ollama-g6:11434
+	}
+	handle_path /g7/* {
+		reverse_proxy ollama-g7:11434
+	}
+	handle {
+		respond "use /g5, /g6, /g7 (see server/docker-compose.yaml)" 404
+	}
+}

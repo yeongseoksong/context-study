@@ -41,7 +41,7 @@ results/summary/litm.json    small aggregate written by export_summary() — the
 - **Qwen3 thinking:** needs `think=False`. Otherwise all 100 tokens go to reasoning and the answer is `""`.
 - **Ollama context:** needs `num_ctx=8192`. Otherwise Ollama silently truncates long prompts (a 30-doc prompt dropped from 4787 to 2050 tokens), which invalidates a position experiment.
 - **`check_setup(model, **kw)`** catches both problems: empty output, and a 30-doc/10-doc prompt-token ratio below 2.5. Run it before any batch on a new model or server.
-- **Server URL:** `OLLAMA_API_BASE` in `experiments/.env` (lab server via SSH tunnel). The user mentioned a lab model `gyro-Gyro-S` served by "Strata" (unknown framework). If it is OpenAI-compatible, use `openai/<id>` with `api_base`. Disable thinking there via `extra_body={"chat_template_kwargs": {"enable_thinking": False}}`, not `think`.
+- **Server URL:** lab server runs one Ollama container per GPU behind a Caddy router on port 22222 that routes by path prefix `/g5`, `/g6`, `/g7` (`server/docker-compose.yaml`, `server/Caddyfile`). `scripts/tunnel.sh` maps it to local 11435. The notebook `MODELS` dict maps each model to its `api_base`, which overrides `OLLAMA_API_BASE` in `experiments/.env`. Keep the three in sync. The user mentioned a lab model `gyro-Gyro-S` served by "Strata" (unknown framework). If it is OpenAI-compatible, use `openai/<id>` with `api_base`. Disable thinking there via `extra_body={"chat_template_kwargs": {"enable_thinking": False}}`, not `think`.
 - **Concurrency:** keep `CONCURRENCY` at or below the server's `OLLAMA_NUM_PARALLEL`. Locally use 1, since there is no gain from parallel requests.
 - **Local Ollama aliases:** `gpt-4o-mini:latest` and `gpt-5-mini:latest` are aliases of `qwen3:8b` (same ID). They are not OpenAI models.
 - **Verbose outputs:** Qwen3 often hits the 100-token cap. Inspection showed the answer is in the first sentence, so the cap doesn't change scores.
@@ -58,8 +58,8 @@ uv run jupyter lab jupyter/                # or VS Code: .vscode/settings.json p
 - There are no tests or linter configured.
 - To verify changes end to end, execute a copy of the notebook with `LIMIT` shrunk. Results are cached by uid, so repeat runs are cheap.
   ```bash
-  sed 's/LIMIT = 200 /LIMIT = 2 /' jupyter/01_reproduce_litm.ipynb > /tmp/nb.ipynb
-  OLLAMA_API_BASE=http://localhost:11434 MPLBACKEND=Agg uv run jupyter nbconvert --to notebook --execute /tmp/nb.ipynb --output /tmp/nb_out.ipynb
+  sed 's/LIMIT = 100 /LIMIT = 2 /' jupyter/01_reproduce_litm.ipynb > /tmp/nb.ipynb
+  MPLBACKEND=Agg uv run jupyter nbconvert --to notebook --execute /tmp/nb.ipynb --output /tmp/nb_out.ipynb
   ```
-  `load_dotenv` does not override variables already set in the environment, so the prefix above points the run at local Ollama without editing `.env`.
+  This hits the lab server through the tunnel (`api_base` per model in `MODELS`), so start `scripts/tunnel.sh` first.
 - Notebook cells use top-level `await` (no `asyncio.run`) and `%autoreload 2`.
