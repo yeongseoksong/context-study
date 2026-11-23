@@ -1,0 +1,12 @@
+# Python (experiments/)
+.venv/
+__pycache__/
+.ipynb_checkpoints/
+
+# secrets
+.env
+
+# raw datasets (re-downloadable, 245MB)
+data/raw/
+
+# results/ is committed: litm/*.jsonl = raw model outputs, summary/*.json = what the web reads
