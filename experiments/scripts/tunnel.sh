@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # 연구실 서버 Ollama 라우터(Caddy :22222)를 SSH 터널로 로컬 포트에 연결한다.
-#   사용법: scripts/tunnel.sh [user] [ssh_port]
+#   사용법 (experiments/ 에서): scripts/tunnel.sh [user] [ssh_port]
 #   값은 인자 > 환경변수 > experiments/.env 순으로 읽는다:
 #     LAB_SSH_USER, LAB_SSH_HOST(기본 223.194.92.152), LAB_SSH_PORT(기본 22), 
 #     LAB_FORWARDS("로컬:서버" 목록, 기본 "11435:22222")
@@ -9,8 +9,8 @@
 #   종료: Ctrl+C
 set -euo pipefail
 
-ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-ENV_FILE="$ROOT/experiments/.env"
+EXP_DIR="$(cd "$(dirname "$0")/.." && pwd)"  # experiments/ (이 스크립트는 experiments/scripts/ 에 있음)
+ENV_FILE="$EXP_DIR/.env"
 env_get() { [[ -f "$ENV_FILE" ]] && sed -n "s/^$1=//p" "$ENV_FILE" | tail -1 || true; }
 
 USER_="${1:-${LAB_SSH_USER:-$(env_get LAB_SSH_USER)}}"

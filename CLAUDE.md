@@ -20,7 +20,7 @@ experiments/            uv project (Python 3.12) — the ONLY Python code. .env 
   jupyter/              where experiments are configured and run
     02_u_curve_current_models.ipynb   main experiment: 3 models × 20 docs × all 20 gold positions + closed-book/oracle → u_shape_test
     01_reproduce_litm.ipynb           pick-and-run conditions (10/30 docs, paper positions)
-scripts/tunnel.sh       SSH tunnel to the lab server (required for every model call from a PC)
+experiments/scripts/tunnel.sh       SSH tunnel to the lab server (required for every model call from a PC)
 experiments/scripts/run_u_curve.py  script copy of notebook 02 (user asked for the duplicate) for unattended runs on
                         the server, from experiments/: `uv run python scripts/run_u_curve.py --api http://localhost:22222`.
                         Same uids/results files as the notebook. Keep its config in sync with notebook 02.
@@ -37,7 +37,7 @@ results/summary/litm.json    small aggregate written by export_summary() — the
 
 - `src/` holds building blocks only, and the user wants them kept separated by role (data / experiment / results layers, see Layout). Put new code in the module for its layer; don't let a lower layer import a higher one (e.g. `data`/`task` must not import `llm`/`store`), and keep file I/O out of `analysis.py`. The jsonl record schema lives only in `store.make_record`.
 - `Instance` is data only; the prompt string comes from `task.build_prompt(inst)` (there is no `inst.prompt`).
-- Experiment configuration lives in the notebook, not in `src/`: which conditions, positions, `LIMIT`, `SEED`, model kwargs, and how closed-book/oracle instances are derived. The user explicitly moved builder functions and the CLI out of `src/`; don't add them back. Repeatable runs go in `experiments/scripts/` (inside the uv project) and call the same `src/` functions; root `scripts/` holds only shell helpers like `tunnel.sh`.
+- Experiment configuration lives in the notebook, not in `src/`: which conditions, positions, `LIMIT`, `SEED`, model kwargs, and how closed-book/oracle instances are derived. The user explicitly moved builder functions and the CLI out of `src/`; don't add them back. Scripts live in `experiments/scripts/` (inside the uv project): repeatable runs that call the same `src/` functions, plus shell helpers like `tunnel.sh`.
 - A new experiment means building a new `list[Instance]` in the notebook. `run_batch` and `analysis` are reused unchanged.
 
 ## Invariants that are easy to break
@@ -56,7 +56,7 @@ results/summary/litm.json    small aggregate written by export_summary() — the
 - **Qwen3 thinking:** needs `think=False`. Otherwise all 100 tokens go to reasoning and the answer is `""`.
 - **Ollama context:** needs `num_ctx=8192`. Otherwise Ollama silently truncates long prompts (a 30-doc prompt dropped from 4787 to 2050 tokens), which invalidates a position experiment.
 - **`check_setup(model, **kw)`** catches both problems: empty output, and a 30-doc/10-doc prompt-token ratio below 2.5. Run it before any batch on a new model or server.
-- **Lab server needs an SSH tunnel.** Server `223.194.92.152`, SSH port 1022. Its ports are closed to the outside, so every model call goes through `scripts/tunnel.sh` (local 11435 → server 22222). It asks for a password, so Claude can't start it; ask the user. `Connection refused`/timeouts and empty `curl localhost:11435/g5/api/ps` mean the tunnel is down, not a code bug.
+- **Lab server needs an SSH tunnel.** Server `223.194.92.152`, SSH port 1022. Its ports are closed to the outside, so every model call goes through `experiments/scripts/tunnel.sh` (local 11435 → server 22222). It asks for a password, so Claude can't start it; ask the user. `Connection refused`/timeouts and empty `curl localhost:11435/g5/api/ps` mean the tunnel is down, not a code bug.
 - **Server layout:** one Ollama container per GPU (5/6/7), one model each (`OLLAMA_MAX_LOADED_MODELS=1`), behind a Caddy router on 22222 that routes by path prefix and strips it:
   ```
   /g5 → ollama-g5 (GPU5) llama3.1:8b    /g6 → ollama-g6 (GPU6) qwen3:8b    /g7 → ollama-g7 (GPU7) gemma2:9b
@@ -84,5 +84,5 @@ uv run jupyter lab jupyter/                # or VS Code: .vscode/settings.json p
   sed 's/LIMIT = 100 /LIMIT = 2 /' jupyter/01_reproduce_litm.ipynb > /tmp/nb.ipynb
   MPLBACKEND=Agg uv run jupyter nbconvert --to notebook --execute /tmp/nb.ipynb --output /tmp/nb_out.ipynb
   ```
-  This hits the lab server through the tunnel (`api_base` per model in `MODELS`), so start `scripts/tunnel.sh` first.
+  This hits the lab server through the tunnel (`api_base` per model in `MODELS`), so start `experiments/scripts/tunnel.sh` first.
 - Notebook cells use top-level `await` (no `asyncio.run`) and `%autoreload 2`.

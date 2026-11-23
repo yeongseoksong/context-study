@@ -12,7 +12,7 @@ data/raw/                 원본 데이터셋 (gitignore)
 results/
   litm/<model>.jsonl      모델 원본 출력 (source of truth, resume용)
   summary/litm.json       웹(리뷰 페이지)이 읽는 집계 — export_summary()가 생성
-scripts/tunnel.sh         연구실 서버 SSH 터널
+experiments/scripts/tunnel.sh         연구실 서버 SSH 터널
 server/                   연구실 서버의 docker-compose.yaml, Caddyfile 원본
 ```
 웹은 `results/summary/*.json`만 읽고 원본 JSONL은 읽지 않음.
@@ -61,7 +61,7 @@ git clone --depth 1 --filter=blob:none --sparse https://github.com/nelson-liu/lo
 
 ### 2. 매번: 터널 띄우기 (별도 터미널, 켜둔 채로)
 ```bash
-scripts/tunnel.sh               # 비밀번호 입력 후 아무 출력 없이 대기하면 정상. 종료는 Ctrl+C
+experiments/scripts/tunnel.sh               # 비밀번호 입력 후 아무 출력 없이 대기하면 정상. 종료는 Ctrl+C
 ```
 확인 (다른 터미널):
 ```bash
@@ -102,7 +102,7 @@ uv run python scripts/run_u_curve.py --analyze-only
 ### 문제 해결
 | 증상 | 원인 / 해결 |
 |---|---|
-| `Connection refused` / `Connection timed out` | 터널이 꺼짐 → `scripts/tunnel.sh` 다시 |
+| `Connection refused` / `Connection timed out` | 터널이 꺼짐 → `experiments/scripts/tunnel.sh` 다시 |
 | `.env`를 고쳤는데 반영 안 됨 | `load_dotenv`는 이미 설정된 변수를 덮어쓰지 않음 → 커널 재시작 |
 | 빈 답 / `check_setup` 실패 | qwen3에 `think=False` 누락, 또는 `num_ctx` 누락 |
 | 첫 요청만 느림 | 서버 재시작 후 모델이 아직 안 올라감 → 자동으로 올라감 (또는 서버에서 `docker compose up warmup`) |

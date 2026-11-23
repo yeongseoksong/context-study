@@ -5,7 +5,7 @@
 설계: 모델별로 closed-book 100 + oracle 100 + 20문서 × 정답 위치 1~20 × 100문항 = 2200문항 (같은 질문 집합).
 
 실행 (experiments/ 에서):
-  # 내 PC (터널 ../scripts/tunnel.sh 필요)
+  # 내 PC (터널 scripts/tunnel.sh 필요)
   uv run python scripts/run_u_curve.py
   # 연구실 서버에서 직접 (터널 불필요, tmux 안에서)
   uv run python scripts/run_u_curve.py --api http://localhost:22222
