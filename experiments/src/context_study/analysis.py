@@ -8,6 +8,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 import matplotlib.pyplot as plt
+import numpy as np
 import pandas as pd
 
 from .litm import RESULTS_DIR
@@ -47,6 +48,42 @@ def accuracy_by_condition(df: pd.DataFrame) -> pd.DataFrame:
     out = out.drop(columns=["cond_n_docs", "cond_gold_pos"])
     out["ci95"] = [_ci95(a, n) for a, n in zip(out["acc"], out["n"])]
     return out
+
+
+def u_shape_test(df: pd.DataFrame, n_docs: int, n_boot: int = 2000, seed: int = 0) -> pd.DataFrame:
+    """Is accuracy at the first and last gold position higher than in the middle? One row per model.
+
+    primacy = acc(first) - acc(middle), recency = acc(last) - acc(middle), where middle is the mean over
+    the swept positions in the middle third. Paired bootstrap over questions (same questions at every
+    position, so position effects aren't confounded with question difficulty). u_shape = both 95% CI
+    lower bounds > 0. Positions are 1-indexed in the output.
+    """
+    sweep = df[df["cond_mode"].isna() & (df["cond_n_docs"] == n_docs)]
+    first, last = 0, n_docs - 1
+    rng = np.random.default_rng(seed)
+    rows = []
+    for model, g in sweep.groupby("model"):
+        wide = g.pivot_table(index="cond_q_idx", columns="cond_gold_pos", values="correct")
+        middle = [p for p in wide.columns if n_docs // 3 <= p < n_docs - n_docs // 3]
+        if first not in wide or last not in wide or not middle:
+            raise ValueError(f"{model}: need positions {first + 1}, {last + 1} and one in the middle third")
+        wide = wide.dropna(subset=[first, last, *middle])  # questions answered at every needed position
+        f, l, m = wide[first].to_numpy(), wide[last].to_numpy(), wide[middle].mean(axis=1).to_numpy()
+        boot = rng.integers(0, len(wide), (n_boot, len(wide)))
+
+        def ci(x: np.ndarray) -> tuple[float, float]:
+            lo, hi = np.percentile(x[boot].mean(axis=1), [2.5, 97.5])
+            return float(lo), float(hi)
+
+        (p_lo, p_hi), (r_lo, r_hi) = ci(f - m), ci(l - m)
+        rows.append({
+            "model": model, "n_q": len(wide), "middle": f"{middle[0] + 1}-{middle[-1] + 1}",
+            "acc_first": f.mean(), "acc_middle": m.mean(), "acc_last": l.mean(),
+            "primacy": (f - m).mean(), "primacy_lo": p_lo, "primacy_hi": p_hi,
+            "recency": (l - m).mean(), "recency_lo": r_lo, "recency_hi": r_hi,
+            "u_shape": p_lo > 0 and r_lo > 0,
+        })
+    return pd.DataFrame(rows)
 
 
 SUMMARY_PATH = RESULTS_DIR.parent / "summary" / "litm.json"
