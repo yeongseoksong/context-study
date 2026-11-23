@@ -4,13 +4,13 @@
       최근 오픈 모델(llama3.1:8b, qwen3:8b, gemma2:9b)에서도 나타나는가?
 설계: 모델별로 closed-book 100 + oracle 100 + 20문서 × 정답 위치 1~20 × 100문항 = 2200문항 (같은 질문 집합).
 
-실행 (저장소 루트에서):
-  # 내 PC (터널 scripts/tunnel.sh 필요)
-  uv run --project experiments python scripts/run_u_curve.py
+실행 (experiments/ 에서):
+  # 내 PC (터널 ../scripts/tunnel.sh 필요)
+  uv run python scripts/run_u_curve.py
   # 연구실 서버에서 직접 (터널 불필요, tmux 안에서)
-  uv run --project experiments python scripts/run_u_curve.py --api http://localhost:22222
+  uv run python scripts/run_u_curve.py --api http://localhost:22222
   # 실험 없이 쌓인 결과로 분석만 다시
-  uv run --project experiments python scripts/run_u_curve.py --analyze-only
+  uv run python scripts/run_u_curve.py --analyze-only
 
 결과: results/litm/<model>.jsonl (노트북과 같은 파일·같은 uid → 서로 이어서 실행 가능),
       results/litm/u_curve_20docs.png, results/summary/litm.json
