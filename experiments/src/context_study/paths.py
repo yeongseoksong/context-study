@@ -9,5 +9,7 @@ EXPERIMENTS_DIR = Path(__file__).resolve().parents[2]  # experiments/: pyproject
 ROOT = Path(os.getenv("CONTEXT_STUDY_ROOT") or EXPERIMENTS_DIR.parent)  # 저장소 루트: data/, results/
 
 QA_DIR = ROOT / "data" / "raw" / "litm" / "qa_data"  # 원본 데이터 (논문 저장소 qa_data/)
+MUSIQUE_DIR = ROOT / "data" / "musique"  # MuSiQue (정답 문단을 하나로 합친 버전, 커밋됨)
+MUSIQUE_2HOP_PATH = MUSIQUE_DIR / "musique_2hop.jsonl"  # scripts/make_musique_2hop.py 가 만든 2-hop 부분집합
 RESULTS_DIR = ROOT / "results" / "litm"  # 모델별 원본 결과 jsonl
 SUMMARY_PATH = ROOT / "results" / "summary" / "litm.json"  # 리뷰 웹페이지가 읽는 요약

@@ -12,7 +12,7 @@ import subprocess
 from dataclasses import dataclass, field
 from typing import Any
 
-from .paths import QA_DIR
+from .paths import MUSIQUE_2HOP_PATH, QA_DIR
 
 DATA_REPO = "https://github.com/nelson-liu/lost-in-the-middle.git"
 LITM_DIR = QA_DIR.parent  # data/raw/litm (논문 저장소 sparse clone)
@@ -89,6 +89,60 @@ def load_with_gold_at(n_docs: int, gold_pos: int, limit: int | None = None, seed
                 # 방해 문서 사이 gold_pos 자리에 정답 문서를 끼워 넣는다
                 docs=distractors[:gold_pos] + [gold] + distractors[gold_pos:],
                 condition={"n_docs": n_docs, "gold_pos": gold_pos, "q_idx": i},
+            )
+        )
+    return out
+
+
+def load_musique_with_gold_at(n_docs: int, gold_pos: int, limit: int | None = None, seed: int = 0) -> list[Instance]:
+    """MuSiQue 2-hop(data/musique/musique_2hop.jsonl)에서 합친 정답 문단을 gold_pos(0-indexed)에 둔 문항 목록.
+
+    load_with_gold_at 과 같은 규칙:
+    - 정답 문단 하나를 빼고, 나머지 방해 문단은 원본 순서 그대로 둔 채 gold_pos 자리에 끼워 넣는다.
+    - 같은 seed면 어느 위치에서든 같은 질문이 뽑힌다.
+    문서 수가 n_docs가 아닌 문항(원본부터 문단이 적은 것)은 위치 비교가 안 되므로 뺀다.
+    q_idx 는 musique_2hop.jsonl 의 줄 번호(0부터).
+    """
+    if not 0 <= gold_pos < n_docs:
+        raise ValueError(f"gold_pos must be in [0, {n_docs - 1}], got {gold_pos}")
+
+    # (줄 번호, 행) 중 문서 수가 n_docs 인 것만
+    eligible: list[tuple[int, dict[str, Any]]] = []
+    with MUSIQUE_2HOP_PATH.open(encoding="utf-8") as f:
+        for line_no, line in enumerate(f):
+            row = json.loads(line)
+            if len(row["paragraphs"]) == n_docs:
+                eligible.append((line_no, row))
+
+    # limit가 있으면 seed로 고정된 무작위 표본 (load_with_gold_at 과 같은 방식)
+    picked = eligible
+    if limit is not None and limit < len(eligible):
+        picked_positions = sorted(random.Random(seed).sample(range(len(eligible)), limit))
+        picked = []
+        for k in picked_positions:
+            picked.append(eligible[k])
+
+    out = []
+    for line_no, row in picked:
+        gold = None
+        distractors = []
+        for p in row["paragraphs"]:
+            doc = {"title": p["title"], "text": p["paragraph_text"], "isgold": p["is_supporting"]}
+            if p["is_supporting"]:
+                assert gold is None, f"{row['id']}: 정답 문단이 2개 이상"
+                gold = doc
+            else:
+                distractors.append(doc)
+        assert gold is not None, f"{row['id']}: 정답 문단 없음"
+
+        answers = [row["answer"]] + row["answer_aliases"]
+        out.append(
+            Instance(
+                uid=f"musique2hop/n{n_docs}_g{gold_pos}/{line_no}",
+                question=row["question"],
+                answers=answers,
+                docs=distractors[:gold_pos] + [gold] + distractors[gold_pos:],
+                condition={"n_docs": n_docs, "gold_pos": gold_pos, "q_idx": line_no},
             )
         )
     return out

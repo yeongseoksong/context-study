@@ -26,6 +26,8 @@ from context_study.task import LLAMA2_CHAT_SYSTEM_PROMPT
 # ── 데이터셋 ──────────────────────────────────────────────────────────
 DATASETS: dict[str, Dataset] = {
     "20docs": UCurve(n_docs=20),  # 노트북 02와 같은 문항 (uid 공유)
+    # MuSiQue 2-hop (1252문항 중 문단 19개인 1250문항): 합친 정답 문단 1 + 방해 18
+    "musique2hop": UCurve(n_docs=19, source="musique2hop"),
 }
 
 # ── 모델 ──────────────────────────────────────────────────────────────

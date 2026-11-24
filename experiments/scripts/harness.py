@@ -16,13 +16,13 @@ import json
 import os
 import urllib.request
 from dataclasses import dataclass, replace
-from typing import Protocol
+from typing import Callable, Protocol
 
 import pandas as pd
 from dotenv import load_dotenv
 
 from context_study.analysis import accuracy_by_position, accuracy_table, u_shape_test
-from context_study.data import Instance, load_with_gold_at
+from context_study.data import Instance, load_musique_with_gold_at, load_with_gold_at
 from context_study.llm import check_setup
 from context_study.paths import EXPERIMENTS_DIR, RESULTS_DIR
 from context_study.report import export_summary, plot_u_curve
@@ -64,6 +64,14 @@ class Model(Protocol):
 
 
 # ── 데이터셋 구현 ─────────────────────────────────────────────────────
+# 데이터 출처(= uid 접두사) → 정답 위치를 정해 문항을 만드는 함수. 시그니처: (n_docs, gold_pos, limit, seed)
+Loader = Callable[..., list[Instance]]
+SOURCES: dict[str, Loader] = {
+    "litm": load_with_gold_at,                 # 논문 NQ (data/raw/litm)
+    "musique2hop": load_musique_with_gold_at,  # MuSiQue 2-hop, 정답 문단 2개를 하나로 합친 것 (data/musique)
+}
+
+
 @dataclass(frozen=True)
 class UCurve:
     """closed-book + oracle + n_docs 문서 × 정답 위치 sweep. 모든 조건이 같은 질문 집합(seed)."""
@@ -71,29 +79,35 @@ class UCurve:
     n_docs: int = 20
     positions: tuple[int, ...] | None = None  # 0-indexed. None = 0..n_docs-1 전부
     seed: int = 0
+    source: str = "litm"  # SOURCES 키. uid 접두사도 이것 (litm/..., musique2hop/...)
 
     @property
     def name(self) -> str:
-        return f"{self.n_docs}docs"
+        if self.source == "litm":
+            return f"{self.n_docs}docs"  # 기존 그래프 파일명(u_curve_20docs.png) 유지
+        return f"{self.source}_{self.n_docs}docs"
 
     @property
     def max_docs(self) -> int:
-        return self.n_docs
+        # check_setup 은 서버 점검용으로 항상 NQ 프롬프트를 보내므로, NQ에 있는 문서 수(10/20/30)여야 한다
+        return self.n_docs if self.n_docs in (10, 20, 30) else 20
 
     def build(self, limit: int) -> list[Instance]:
-        base = load_with_gold_at(self.n_docs, 0, limit=limit, seed=self.seed)  # docs[0]이 정답 문서
+        load = SOURCES[self.source]
+        prefix = self.source
+        base = load(self.n_docs, 0, limit=limit, seed=self.seed)  # docs[0]이 정답 문서
         closedbook = [
-            replace(i, uid=f"litm/closedbook/{i.condition['q_idx']}", docs=[],
+            replace(i, uid=f"{prefix}/closedbook/{i.condition['q_idx']}", docs=[],
                     condition={**i.condition, "n_docs": 0, "gold_pos": -1, "mode": "closedbook"})
             for i in base
         ]
         oracle = [
-            replace(i, uid=f"litm/oracle/{i.condition['q_idx']}", docs=i.docs[:1],
+            replace(i, uid=f"{prefix}/oracle/{i.condition['q_idx']}", docs=i.docs[:1],
                     condition={**i.condition, "n_docs": 1, "gold_pos": 0, "mode": "oracle"})
             for i in base
         ]
         positions = self.positions if self.positions is not None else range(self.n_docs)
-        sweep = [inst for pos in positions for inst in load_with_gold_at(self.n_docs, pos, limit=limit, seed=self.seed)]
+        sweep = [inst for pos in positions for inst in load(self.n_docs, pos, limit=limit, seed=self.seed)]
         instances = closedbook + oracle + sweep
         assert len({i.uid for i in instances}) == len(instances)
         print(f"[{self.name}] closed-book {len(closedbook)} + oracle {len(oracle)} + sweep {len(sweep)} = {len(instances)} / 모델")

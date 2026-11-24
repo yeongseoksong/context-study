@@ -57,12 +57,15 @@ def accuracy_table(df: pd.DataFrame) -> pd.DataFrame:
 def accuracy_summary_rows(df: pd.DataFrame) -> list[dict]:
     """(모델, 모드, 문서 수, 위치)별 정확도를 요약 JSON 행 형식으로. report.export_summary 가 쓴다.
 
-    행: {model, mode: "closedbook"|"oracle"|"sweep", n_docs, gold_pos (1-indexed, 기준선은 None), acc, n, ci95}
+    행: {dataset, model, mode: "closedbook"|"oracle"|"sweep", n_docs, gold_pos (1-indexed, 기준선은 None), acc, n, ci95}
+    dataset 은 uid 접두사 (litm = 논문 NQ, musique2hop = MuSiQue 2-hop). 같은 모델 파일에 섞여 있으므로 이걸로 나눈다.
     """
-    keys = ["model", "cond_mode", "cond_n_docs", "cond_gold_pos"]
+    df = df.assign(dataset=df["uid"].str.split("/").str[0])  # "musique2hop/oracle/3" → "musique2hop"
+    keys = ["dataset", "model", "cond_mode", "cond_n_docs", "cond_gold_pos"]
     g = df.groupby(keys, dropna=False)["correct"].agg(acc="mean", n="count").reset_index()
     return [
         {
+            "dataset": r.dataset,
             "model": r.model,
             "mode": r.cond_mode if isinstance(r.cond_mode, str) else "sweep",
             "n_docs": int(r.cond_n_docs),

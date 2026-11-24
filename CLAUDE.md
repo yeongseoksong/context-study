@@ -32,6 +32,9 @@ experiments/scripts/       repeatable runs for unattended use on the server. Swa
                           [--models llama2-13b-chat ...] [--limit N] [--analyze-only]`. Notebook 02 uses the same registry, so there is nothing to keep in sync.
 server/                 lab server docker-compose.yaml + Caddyfile (the server runs them from its git clone: /raid/session/ys/context-study/server)
 data/raw/litm/          sparse clone of github.com/nelson-liu/lost-in-the-middle (gitignored, 245MB)
+data/musique/           MuSiQue answerable dev (committed). musique_1answer.jsonl = all 2417 questions with each question's
+                        supporting paragraphs merged into ONE paragraph ("[Source k: title]\n text" blocks, title "A | B").
+                        musique_2hop.jsonl = its 1252 2-hop rows, made by scripts/make_musique_2hop.py.
 results/litm/<model>.jsonl   raw model outputs — source of truth + resume cache (committed)
 results/summary/litm.json    small aggregate written by export_summary() — the contract for a future review web page
 ```
@@ -48,7 +51,7 @@ results/summary/litm.json    small aggregate written by export_summary() — the
 
 ## Invariants that are easy to break
 
-- **uid and `condition` keys are the resume cache.** `run_batch` skips uids already answered without error. Formats: `litm/n{N}_g{pos}/{q_idx}`, `litm/closedbook/{q_idx}`, `litm/oracle/{q_idx}`. Closed-book and oracle conditions carry `mode`; sweep rows don't (analysis uses `cond_mode` NaN to mean sweep). Changing these silently re-runs everything or mixes conditions.
+- **uid and `condition` keys are the resume cache.** `run_batch` skips uids already answered without error. Formats: `litm/n{N}_g{pos}/{q_idx}`, `litm/closedbook/{q_idx}`, `litm/oracle/{q_idx}`. The prefix is `UCurve.source` (`litm` = NQ, `musique2hop` = MuSiQue 2-hop with `n19`, q_idx = line number in `musique_2hop.jsonl`; the 2 rows without 19 paragraphs are skipped). All datasets share `results/litm/<model>.jsonl`; `accuracy_summary_rows` splits them by the uid prefix (`dataset` field). Closed-book and oracle conditions carry `mode`; sweep rows don't (analysis uses `cond_mode` NaN to mean sweep). Changing these silently re-runs everything or mixes conditions.
 - **`load_with_gold_at` builds every position from the `gold_at_0` file.** It moves the gold doc into the distractor list. This was verified identical to the paper's `gold_at_K` files for all published positions, and it also allows positions the paper never released.
 - **Same `seed` gives the same questions** at every position and condition. Comparisons rely on this.
 - **Indexing:** `gold_pos` is 0-indexed in code and JSONL. The prompt (`Document [k]`), plots, `accuracy_by_condition` labels, and `summary/litm.json` are 1-indexed, like the paper.
