@@ -20,7 +20,52 @@ x-ollama: &ollama
     retries: 30
   restart: unless-stopped
 
+# vLLM: Llama-2-13b-chat-hf fp16 (논문과 같은 서빙 방식). V100은 bf16 미지원 → --dtype half.
+# fp16 13B = 가중치 26GB → GPU 1장엔 KV 자리가 없어 2장에 나눠 올림 (tensor parallel 2).
+# GPU 0+1, 2+3 에 하나씩 → Caddy /llama2 가 둘에 분산 (Caddyfile).
+#   모델: 서버 ~/compose/.env 에 VLLM_MODEL=meta-llama/Llama-2-13b-chat-hf, HF_TOKEN=hf_... (커밋 금지)
+#         승인 전엔 기본값(NousResearch 미러, 같은 가중치)으로 뜸
+#   다른 서비스 안 건드리고 이것만 올리기: docker compose up -d vllm-llama2-a vllm-llama2-b
+#   로그: docker logs -f vllm-llama2-a   ("Application startup complete" 나오면 준비 완료)
+x-vllm: &vllm
+  image: vllm/vllm-openai:v0.8.5          # 최신 vLLM은 V100(sm_70) 빌드 제외 보고 → 버전 고정
+  ipc: host                               # tensor parallel 의 GPU 간 통신(NCCL)에 공유 메모리 필요
+  environment:
+    - HF_TOKEN=${HF_TOKEN:-}
+  volumes:
+    - ${HOME}/.cache/huggingface:/root/.cache/huggingface   # 받은 모델을 서버 디스크에 보관 (두 컨테이너 공유)
+  command:
+    - --model=${VLLM_MODEL:-NousResearch/Llama-2-13b-chat-hf}
+    - --served-model-name=llama2-13b-chat # 클라이언트는 이 이름으로 고정 (가중치 출처가 바뀌어도 동일)
+    - --dtype=half
+    - --max-model-len=4096                # Llama-2 학습 컨텍스트. 넘는 요청은 자르지 않고 에러 반환
+    - --tensor-parallel-size=2
+    - --gpu-memory-utilization=0.90
+  healthcheck:
+    test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+    interval: 15s
+    timeout: 5s
+    start_period: 30m                     # 첫 실행은 모델 다운로드(26GB) + 로딩 시간
+    retries: 5
+  restart: unless-stopped
+
 services:
+  vllm-llama2-a:                          # Llama-2-13b-chat, GPU 0+1
+    <<: *vllm
+    container_name: vllm-llama2-a
+    deploy:
+      resources:
+        reservations:
+          devices: [{driver: nvidia, device_ids: ["0", "1"], capabilities: [gpu]}]
+
+  vllm-llama2-b:                          # Llama-2-13b-chat, GPU 2+3
+    <<: *vllm
+    container_name: vllm-llama2-b
+    deploy:
+      resources:
+        reservations:
+          devices: [{driver: nvidia, device_ids: ["2", "3"], capabilities: [gpu]}]
+
   caddy:
     image: caddy:2
     container_name: ollama-router

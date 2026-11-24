@@ -10,7 +10,15 @@
 	handle_path /g7/* {
 		reverse_proxy ollama-g7:11434
 	}
+	# vLLM Llama-2-13b-chat (GPU 0+1, 2+3): 진행 중 요청이 적은 쪽으로. 한쪽이 죽으면 30초간 제외
+	handle_path /llama2/* {
+		reverse_proxy vllm-llama2-a:8000 vllm-llama2-b:8000 {
+			lb_policy least_conn
+			lb_try_duration 10s
+			fail_duration 30s
+		}
+	}
 	handle {
-		respond "use /g5, /g6, /g7 (see server/docker-compose.yaml)" 404
+		respond "use /g5, /g6, /g7, /llama2 (see server/docker-compose.yaml)" 404
 	}
 }
