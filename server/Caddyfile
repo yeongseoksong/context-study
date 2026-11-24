@@ -1,24 +1,15 @@
-# :22222 하나로 받아서 경로 prefix로 GPU별 Ollama에 분배 (prefix는 떼고 전달)
-#   http://<host>:22222/g5/api/chat → ollama-g5:11434/api/chat
+# :22222 하나로 받아서 경로 prefix로 분배 (prefix는 떼고 전달)
+#   http://<host>:22222/llama2/v1/chat/completions → vllm-llama2-*:8000/v1/chat/completions
 :80 {
-	handle_path /g5/* {
-		reverse_proxy ollama-g5:11434
-	}
-	handle_path /g6/* {
-		reverse_proxy ollama-g6:11434
-	}
-	handle_path /g7/* {
-		reverse_proxy ollama-g7:11434
-	}
-	# vLLM Llama-2-13b-chat (GPU 0+1, 2+3): 진행 중 요청이 적은 쪽으로. 한쪽이 죽으면 30초간 제외
+	# vLLM Llama-2-13b-chat 3개 (GPU 0+1, 2+6, 5+7): 진행 중 요청이 적은 쪽으로. 한쪽이 죽으면 30초간 제외
 	handle_path /llama2/* {
-		reverse_proxy vllm-llama2-a:8000 vllm-llama2-b:8000 {
+		reverse_proxy vllm-llama2-a:8000 vllm-llama2-b:8000 vllm-llama2-c:8000 {
 			lb_policy least_conn
 			lb_try_duration 10s
 			fail_duration 30s
 		}
 	}
 	handle {
-		respond "use /g5, /g6, /g7, /llama2 (see server/docker-compose.yaml)" 404
+		respond "use /llama2 (see server/docker-compose.yaml)" 404
 	}
 }

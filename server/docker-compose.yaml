@@ -1,42 +1,34 @@
-# 연구실 서버 ~/compose/docker-compose.yaml 원본. GPU 1장당 Ollama 1개, 모델 1개.
-# 외부 포트는 Caddy 22222 하나: /g5 /g6 /g7 → 각 Ollama (Caddyfile). Ollama 포트는 밖에 안 염.
-#   반영: scp -P 1022 server/docker-compose.yaml server/Caddyfile ys@223.194.92.152:~/compose/
-#         ssh -p 1022 ys@223.194.92.152 'cd ~/compose && docker compose up -d --remove-orphans'
-#   GPU ↔ 모델 매핑은 두 곳: 아래 warmup 의 PRELOAD, 노트북 MODELS 의 api_base. 둘을 맞출 것.
-#   warmup 로그: docker logs ollama-warmup
-x-ollama: &ollama
-  image: ollama/ollama:latest
-  volumes:
-    - ollama_data:/root/.ollama          # 모델 파일 공유 (한 번만 pull)
-  environment:
-    - OLLAMA_MAX_LOADED_MODELS=1          # 인스턴스당 모델 1개 = GPU 1장
-    - OLLAMA_NUM_PARALLEL=4               # 모델당 동시 요청 수 (노트북 CONCURRENCY와 맞춤)
-    - OLLAMA_KEEP_ALIVE=-1                # 언로드 안 함 (실험 중 재로딩 방지)
-    - OLLAMA_CONTEXT_LENGTH=8192          # 노트북 num_ctx와 동일 → 어떤 경로로 로드돼도 재로딩 없음
-  healthcheck:
-    test: ["CMD", "ollama", "list"]
-    interval: 5s
-    timeout: 5s
-    retries: 30
-  restart: unless-stopped
+# 연구실 서버 compose. 서버에서는 git 클론(/raid/session/ys/context-study/server)에서 바로 실행한다.
+# 외부 포트는 Caddy 22222 하나: /llama2 → vLLM 3개 (Caddyfile). 다른 포트는 밖에 안 염.
+#   반영 (서버): cd /raid/session/ys/context-study && git pull && cd server
+#               docker compose up -d --remove-orphans && docker compose restart caddy
+#     (Caddyfile은 파일 마운트라 내용만 바뀌면 compose up이 caddy를 다시 만들지 않음 → restart로 다시 읽힘)
+#   비밀값(HF_TOKEN, VLLM_MODEL)은 이 폴더의 .env 에 (gitignore 됨)
+#   GPU ↔ 모델 매핑은 세 곳: 아래 서비스, Caddyfile, 노트북/스크립트 MODELS. 같이 바꿀 것.
+#   GPU 3·4 는 다른 연구실 사람이 사용 중 → 쓰지 않음.
+name: compose                             # 프로젝트 이름 고정: 어느 폴더에서 실행해도 기존 컨테이너를 이어받음
 
 # vLLM: Llama-2-13b-chat-hf fp16 (논문과 같은 서빙 방식). V100은 bf16 미지원 → --dtype half.
 # fp16 13B = 가중치 26GB → GPU 1장엔 KV 자리가 없어 2장에 나눠 올림 (tensor parallel 2).
-# GPU 0+1, 2+3 에 하나씩 → Caddy /llama2 가 둘에 분산 (Caddyfile).
-#   모델: 서버 ~/compose/.env 에 VLLM_MODEL=meta-llama/Llama-2-13b-chat-hf, HF_TOKEN=hf_... (커밋 금지)
+# V100 + vLLM 0.8.5 는 V0 엔진(XFormers)이라 내장 복제본(--data-parallel-size)이 안 됨
+#   → 컨테이너 3개를 띄우고 Caddy /llama2 가 분산.
+# GPU 짝은 NVLink 직결끼리 (SXM2 8장 토폴로지): 0+1, 2+6, 5+7
+#   모델: .env 에 VLLM_MODEL=meta-llama/Llama-2-13b-chat-hf, HF_TOKEN=hf_... (커밋 금지)
 #         승인 전엔 기본값(NousResearch 미러, 같은 가중치)으로 뜸
-#   다른 서비스 안 건드리고 이것만 올리기: docker compose up -d vllm-llama2-a vllm-llama2-b
 #   로그: docker logs -f vllm-llama2-a   ("Application startup complete" 나오면 준비 완료)
 x-vllm: &vllm
-  image: vllm/vllm-openai:v0.8.5          # 최신 vLLM은 V100(sm_70) 빌드 제외 보고 → 버전 고정
+  image: vllm/vllm-openai:v0.8.5          # 최신 vLLM은 V100(sm_70) 빌드 제외 보고 → 버전 고정. 서버 드라이버는 CUDA 12.4
   ipc: host                               # tensor parallel 의 GPU 간 통신(NCCL)에 공유 메모리 필요
   environment:
     - HF_TOKEN=${HF_TOKEN:-}
   volumes:
-    - ${HOME}/.cache/huggingface:/root/.cache/huggingface   # 받은 모델을 서버 디스크에 보관 (두 컨테이너 공유)
+    - ${HOME}/.cache/huggingface:/root/.cache/huggingface   # 받은 모델을 서버 디스크에 보관 (세 컨테이너 공유)
   command:
     - --model=${VLLM_MODEL:-NousResearch/Llama-2-13b-chat-hf}
-    - --served-model-name=llama2-13b-chat # 클라이언트는 이 이름으로 고정 (가중치 출처가 바뀌어도 동일)
+    # 대표 이름 = HF 모델 ID (/v1/models 의 id) → 클라이언트가 가중치 출처별로 결과 파일을 나눔. 별칭 llama2-13b-chat 도 허용
+    - --served-model-name
+    - ${VLLM_MODEL:-NousResearch/Llama-2-13b-chat-hf}
+    - llama2-13b-chat
     - --dtype=half
     - --max-model-len=4096                # Llama-2 학습 컨텍스트. 넘는 요청은 자르지 않고 에러 반환
     - --tensor-parallel-size=2
@@ -58,72 +50,26 @@ services:
         reservations:
           devices: [{driver: nvidia, device_ids: ["0", "1"], capabilities: [gpu]}]
 
-  vllm-llama2-b:                          # Llama-2-13b-chat, GPU 2+3
+  vllm-llama2-b:                          # Llama-2-13b-chat, GPU 2+6
     <<: *vllm
     container_name: vllm-llama2-b
     deploy:
       resources:
         reservations:
-          devices: [{driver: nvidia, device_ids: ["2", "3"], capabilities: [gpu]}]
+          devices: [{driver: nvidia, device_ids: ["2", "6"], capabilities: [gpu]}]
+
+  vllm-llama2-c:                          # Llama-2-13b-chat, GPU 5+7
+    <<: *vllm
+    container_name: vllm-llama2-c
+    deploy:
+      resources:
+        reservations:
+          devices: [{driver: nvidia, device_ids: ["5", "7"], capabilities: [gpu]}]
 
   caddy:
     image: caddy:2
-    container_name: ollama-router
+    container_name: llm-router
     ports: ["22222:80"]
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
-    depends_on: [ollama-g5, ollama-g6, ollama-g7]
     restart: unless-stopped
-
-  # compose up 때 한 번: 각 Ollama가 healthy 되면 모델 pull(없을 때만) + GPU에 로드 후 종료
-  warmup:
-    image: curlimages/curl:8.11.1
-    container_name: ollama-warmup
-    depends_on:
-      ollama-g5: {condition: service_healthy}
-      ollama-g6: {condition: service_healthy}
-      ollama-g7: {condition: service_healthy}
-    environment:
-      - PRELOAD=ollama-g5=llama3.1:8b ollama-g6=qwen3:8b ollama-g7=gemma2:9b
-      - NUM_CTX=8192
-    entrypoint: ["/bin/sh", "-c"]
-    command:
-      - |
-        for pair in $$PRELOAD; do
-          (
-            host=$${pair%%=*}; model=$${pair#*=}
-            curl -sf http://$$host:11434/api/pull -d "{\"model\":\"$$model\",\"stream\":false}" >/dev/null \
-              && curl -sf http://$$host:11434/api/generate -d "{\"model\":\"$$model\",\"keep_alive\":-1,\"options\":{\"num_ctx\":$$NUM_CTX}}" >/dev/null \
-              && echo "ok   $$host  $$model" || echo "FAIL $$host  $$model"
-          ) &
-        done
-        wait
-    restart: "no"
-
-  ollama-g5:                              # llama3.1:8b
-    <<: *ollama
-    container_name: ollama-g5
-    deploy:
-      resources:
-        reservations:
-          devices: [{driver: nvidia, device_ids: ["5"], capabilities: [gpu]}]
-
-  ollama-g6:                              # qwen3:8b
-    <<: *ollama
-    container_name: ollama-g6
-    deploy:
-      resources:
-        reservations:
-          devices: [{driver: nvidia, device_ids: ["6"], capabilities: [gpu]}]
-
-  ollama-g7:                              # gemma2:9b
-    <<: *ollama
-    container_name: ollama-g7
-    deploy:
-      resources:
-        reservations:
-          devices: [{driver: nvidia, device_ids: ["7"], capabilities: [gpu]}]
-
-volumes:
-  ollama_data:
-    name: compose_ollama_data             # 기존 볼륨(모델 이미 받아둔 것) 그대로 사용

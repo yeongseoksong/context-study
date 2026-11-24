@@ -39,6 +39,23 @@ def completed_uids(path: Path) -> set[str]:
     return done
 
 
+def failed_uids(path: Path) -> dict[str, str]:
+    """한 번도 성공하지 못한 uid → 마지막 에러 메시지. (예: vLLM 컨텍스트 초과로 거절된 문항 찾기)"""
+    last_err: dict[str, str] = {}
+    ok: set[str] = set()
+    if path.exists():
+        for line in path.open(encoding="utf-8"):
+            try:
+                rec = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            if rec.get("error") is None:
+                ok.add(rec["uid"])
+            else:
+                last_err[rec["uid"]] = rec["error"]
+    return {u: e for u, e in last_err.items() if u not in ok}
+
+
 def make_record(inst: Instance, model: str, output: str, usage: dict, error: str | None, correct: float | None) -> dict[str, Any]:
     """결과 한 줄을 만든다. 조건(condition)은 cond_ 접두사를 붙여 펼친다 → cond_n_docs, cond_gold_pos ..."""
     return {

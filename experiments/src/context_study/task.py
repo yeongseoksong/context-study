@@ -18,6 +18,18 @@ QA_PROMPT = (
 )
 CLOSEDBOOK_PROMPT = "Question: {question}\nAnswer:"
 
+# Llama-2 chat 모델용 시스템 프롬프트. 원 저장소 scripts/get_qa_responses_from_llama_2.py 의
+# format_chat_prompt() 가 모든 프롬프트를 "<s>[INST] <<SYS>>\n{이것}\n<</SYS>>\n\n{프롬프트} [/INST]" 로 감쌌다.
+# chat API 에 system 메시지로 넣으면 HF Llama-2 채팅 템플릿이 같은 형식을 만든다.
+LLAMA2_CHAT_SYSTEM_PROMPT = (
+    "You are a helpful, respectful and honest assistant. "
+    "Always answer as helpfully as possible, while being safe. "
+    "Please ensure that your responses are socially unbiased and positive in nature. "
+    "If a question does not make any sense, or is not factually coherent, explain "
+    "why instead of answering something not correct. If you don't know the answer "
+    "to a question, please don't share false information."
+)
+
 
 def build_prompt(inst: Instance) -> str:
     """문서가 없으면 closed-book 프롬프트, 있으면 'Document [k](Title: ...) 본문' 목록을 넣은 프롬프트."""
