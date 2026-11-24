@@ -1,0 +1,251 @@
+"""실험 스크립트 공통 틀: 데이터셋(Dataset)과 모델(Model)만 갈아끼우고 실행·분석·CLI는 여기서 공통으로.
+
+    Dataset  어떤 문항을 만들지   build(limit) -> list[Instance], name, max_docs
+    Model    어떤 서버/모델로 부를지  resolve(api) -> ModelRun(litellm 모델명, kwargs, 동시 요청 수)
+
+구체적인 데이터셋·모델 목록은 run.py 에 있다 (새 실험 = run.py 에 Dataset/Model 하나 추가).
+src/context_study 의 부품(load_with_gold_at, run_batch, check_setup, analysis, report)만 조합하고,
+src/ 에는 실험 설정·CLI를 두지 않는다 (CLAUDE.md).
+"""
+
+from __future__ import annotations
+
+import argparse
+import asyncio
+import json
+import os
+import urllib.request
+from dataclasses import dataclass, replace
+from typing import Protocol
+
+import matplotlib
+
+matplotlib.use("Agg")  # 화면 없이 그래프를 파일로만 저장
+
+import pandas as pd
+from dotenv import load_dotenv
+
+from context_study.analysis import accuracy_by_position, accuracy_table, u_shape_test
+from context_study.data import Instance, load_with_gold_at
+from context_study.llm import check_setup
+from context_study.paths import EXPERIMENTS_DIR, RESULTS_DIR
+from context_study.report import export_summary, plot_u_curve
+from context_study.runner import run_batch
+from context_study.store import failed_uids, load_results, results_path
+
+# 서버가 컨텍스트 초과로 거절한 문항의 에러 (vLLM 원문 메시지 / LiteLLM 예외 이름).
+# Ollama 는 거절하지 않고 조용히 자르므로 num_ctx 를 충분히 줘야 한다 (check_setup 이 확인).
+OVERFLOW = ("maximum context length", "ContextWindowExceeded")
+
+
+# ── 인터페이스 ────────────────────────────────────────────────────────
+class Dataset(Protocol):
+    name: str      # 결과 그래프 이름 등에 쓰임 (u_curve_<name>.png)
+    max_docs: int  # 가장 긴 조건의 문서 수 → check_setup(long_docs=...)
+
+    def build(self, limit: int) -> list[Instance]:
+        """실험할 문항 목록. uid 는 결과 캐시 키이므로 형식을 바꾸지 말 것 (CLAUDE.md invariants)."""
+        ...
+
+    def analyze(self, df: pd.DataFrame) -> pd.DataFrame | None:
+        """(선택) 모델별 판정 표. 없으면 None."""
+        ...
+
+
+@dataclass(frozen=True)
+class ModelRun:
+    """실제로 호출할 때 필요한 값 (Model.resolve 결과)."""
+
+    model: str          # LiteLLM 모델명 = 결과 파일 키 (results/litm/<model>.jsonl)
+    kw: dict            # call_llm 으로 전달 (api_base, system, num_ctx, think, timeout ...)
+    concurrency: int    # 이 모델에 동시에 보낼 요청 수
+
+
+class Model(Protocol):
+    def resolve(self, api: str, offline: bool = False) -> ModelRun:
+        """api = Caddy 주소 (예: http://localhost:11435). offline=True 면 서버에 묻지 않고(분석만) 이름을 정한다."""
+        ...
+
+
+# ── 데이터셋 구현 ─────────────────────────────────────────────────────
+@dataclass(frozen=True)
+class UCurve:
+    """closed-book + oracle + n_docs 문서 × 정답 위치 sweep. 모든 조건이 같은 질문 집합(seed)."""
+
+    n_docs: int = 20
+    positions: tuple[int, ...] | None = None  # 0-indexed. None = 0..n_docs-1 전부
+    seed: int = 0
+
+    @property
+    def name(self) -> str:
+        return f"{self.n_docs}docs"
+
+    @property
+    def max_docs(self) -> int:
+        return self.n_docs
+
+    def build(self, limit: int) -> list[Instance]:
+        base = load_with_gold_at(self.n_docs, 0, limit=limit, seed=self.seed)  # docs[0]이 정답 문서
+        closedbook = [
+            replace(i, uid=f"litm/closedbook/{i.condition['q_idx']}", docs=[],
+                    condition={**i.condition, "n_docs": 0, "gold_pos": -1, "mode": "closedbook"})
+            for i in base
+        ]
+        oracle = [
+            replace(i, uid=f"litm/oracle/{i.condition['q_idx']}", docs=i.docs[:1],
+                    condition={**i.condition, "n_docs": 1, "gold_pos": 0, "mode": "oracle"})
+            for i in base
+        ]
+        positions = self.positions if self.positions is not None else range(self.n_docs)
+        sweep = [inst for pos in positions for inst in load_with_gold_at(self.n_docs, pos, limit=limit, seed=self.seed)]
+        instances = closedbook + oracle + sweep
+        assert len({i.uid for i in instances}) == len(instances)
+        print(f"[{self.name}] closed-book {len(closedbook)} + oracle {len(oracle)} + sweep {len(sweep)} = {len(instances)} / 모델")
+        return instances
+
+    def analyze(self, df: pd.DataFrame) -> pd.DataFrame:
+        """U자 판정: primacy = 처음 - 가운데, recency = 끝 - 가운데, 두 95% CI 하한 > 0 이면 U자."""
+        return u_shape_test(df, self.n_docs)
+
+
+# ── 모델 구현 ─────────────────────────────────────────────────────────
+@dataclass(frozen=True)
+class Ollama:
+    """Ollama (GPU별 컨테이너, Caddy 경로로 구분). ollama_chat/ 접두사여야 chat 템플릿과 think 가 적용됨."""
+
+    model: str                  # 예: "qwen3:8b"
+    route: str                  # Caddy 경로, 예: "/g6"
+    num_ctx: int = 8192         # 안 늘리면 긴 프롬프트가 조용히 잘림
+    think: bool | None = None   # qwen3 는 False (안 끄면 100토큰을 전부 thinking 에 써서 빈 답)
+    concurrency: int = 4        # = 서버 OLLAMA_NUM_PARALLEL
+
+    def resolve(self, api: str, offline: bool = False) -> ModelRun:
+        kw: dict = {"api_base": api + self.route, "num_ctx": self.num_ctx}
+        if self.think is not None:
+            kw["think"] = self.think
+        return ModelRun(f"ollama_chat/{self.model}", kw, self.concurrency)
+
+
+@dataclass(frozen=True)
+class Vllm:
+    """vLLM (OpenAI 호환). 모델 이름은 서버 /v1/models 에서 읽음 → 가중치 출처(미러/공식)마다 결과 파일이 따로."""
+
+    route: str                       # Caddy 경로, 예: "/llama2/v1"
+    offline_id: str                  # 서버에 못 물을 때(분석만) 쓸 HF 모델 ID
+    system: str | None = None        # system 메시지 (Llama-2 chat: 논문 기본 시스템 프롬프트)
+    concurrency: int = 30            # 초과분은 vLLM 대기열에서 기다림
+    timeout: float = 300             # 대기열 시간 포함
+
+    def resolve(self, api: str, offline: bool = False) -> ModelRun:
+        base = api + self.route
+        served = self.offline_id
+        if not offline:
+            with urllib.request.urlopen(f"{base}/models", timeout=10) as r:
+                served = json.load(r)["data"][0]["id"]
+        kw: dict = {"api_base": base, "timeout": self.timeout}
+        if self.system:
+            kw["system"] = self.system
+        return ModelRun(f"hosted_vllm/{served}", kw, self.concurrency)
+
+
+# ── 공통 실행·분석 ────────────────────────────────────────────────────
+def overflow_uids(model: str, want: set[str]) -> set[str]:
+    """서버가 컨텍스트 초과로 거절한(그리고 한 번도 성공 못 한) uid."""
+    return {u for u, e in failed_uids(results_path(model)).items() if u in want and any(k in e for k in OVERFLOW)}
+
+
+async def run(dataset: Dataset, runs: list[ModelRun], instances: list[Instance]) -> None:
+    print("\n== 서버 점검")
+    await asyncio.gather(*(check_setup(r.model, long_docs=dataset.max_docs, **r.kw) for r in runs))
+    print("\n== 실행 (모델 동시, 중단해도 다시 실행하면 남은 것만)")
+    jobs = []
+    for k, r in enumerate(runs):
+        over = overflow_uids(r.model, {i.uid for i in instances})  # 매번 거절되므로 다시 보내지 않음
+        todo = [i for i in instances if i.uid not in over]
+        if over:
+            print(f"  {r.model}: 컨텍스트 초과로 건너뜀 {len(over)}")
+        # position=k: 모델마다 진행 막대를 다른 줄에
+        jobs.append(run_batch(todo, r.model, concurrency=r.concurrency, position=k, **r.kw))
+    await asyncio.gather(*jobs)
+    print("\n" * len(runs))
+
+
+def analyze(dataset: Dataset, runs: list[ModelRun], instances: list[Instance]) -> bool:
+    """완료 점검 → 조건별 정확도 → 그래프 → 판정(다 끝난 모델만) → 요약 JSON. 모두 끝났으면 True.
+
+    컨텍스트 초과로 거절된 질문은 그 모델에서 모든 조건을 제외 (논문의 Llama-2 처리와 같음: 4096 초과 skip).
+    """
+    paths = [results_path(r.model) for r in runs if results_path(r.model).exists()]
+    if not paths:
+        print("결과 파일 없음:", [results_path(r.model).name for r in runs])
+        return False
+    want = {i.uid for i in instances}
+    q_of = {i.uid: i.condition["q_idx"] for i in instances}
+    df = load_results(paths)
+    df = df[df["uid"].isin(want)]
+
+    done, drop = [], pd.Series(False, index=df.index)
+    print("\n== 완료 점검")
+    for r in runs:
+        got = set(df.loc[df["model"] == r.model, "uid"])
+        over = overflow_uids(r.model, want)
+        missing = want - got - over
+        if not missing:
+            done.append(r.model)
+        line = f"  {r.model}: 성공 {len(got)}" + (f" + 컨텍스트 초과 {len(over)}" if over else "") + f" / {len(want)}"
+        print(line + ("" if not missing else f"  ← 미완료 {len(missing)}: 다시 실행하면 남은 것만"))
+        if over:
+            over_q = {q_of[u] for u in over}
+            print(f"    → 질문 {len(over_q)}개를 이 모델의 모든 조건에서 제외")
+            drop |= (df["model"] == r.model) & df["cond_q_idx"].isin(over_q)
+    df = df[~drop]
+
+    with pd.option_context("display.width", 250, "display.max_columns", None, "display.max_rows", 100):
+        print("\n== 조건별 정확도")
+        print(accuracy_table(df).round(3))
+    plot_u_curve(df, accuracy_by_position(df), RESULTS_DIR / f"u_curve_{dataset.name}.png")
+
+    if not done:
+        print("\n(다 끝난 모델이 없어 판정은 건너뜀)")
+        return False
+    verdicts = dataset.analyze(df[df["model"].isin(done)])
+    if verdicts is not None:
+        print("\n== 판정  (primacy = 처음 - 가운데, recency = 끝 - 가운데, [95% CI], 두 하한 > 0 이면 U자)")
+        for r in verdicts.itertuples():
+            v = "U자 재현" if r.u_shape else ("primacy만" if r.primacy_lo > 0 else "recency만" if r.recency_lo > 0 else "U자 아님")
+            print(f"  {r.model} (질문 {r.n_q}개)  처음 {r.acc_first:.2f} | 가운데({r.middle}) {r.acc_middle:.2f} | 끝 {r.acc_last:.2f}"
+                  f"  → primacy {r.primacy:+.2f} [{r.primacy_lo:+.2f}, {r.primacy_hi:+.2f}],"
+                  f" recency {r.recency:+.2f} [{r.recency_lo:+.2f}, {r.recency_hi:+.2f}]  ⇒ {v}")
+    export_summary()
+    return len(done) == len(runs)
+
+
+def main(datasets: dict[str, Dataset], models: dict[str, Model], default_models: list[str],
+         default_dataset: str | None = None, argv: list[str] | None = None) -> int:
+    """공통 CLI. datasets/models = 이름 → 구현 (run.py 의 레지스트리)."""
+    ap = argparse.ArgumentParser(description="Lost in the Middle 실험 (데이터셋·모델 선택)")
+    ap.add_argument("--dataset", choices=list(datasets), default=default_dataset or next(iter(datasets)))
+    ap.add_argument("--models", nargs="+", choices=list(models), default=default_models, help="실행할 모델 (여러 개 가능)")
+    ap.add_argument("--api", default=os.getenv("LAB_API", "http://localhost:11435"),
+                    help="Caddy 주소. 내 PC(터널): http://localhost:11435 (기본), 서버에서 직접: http://localhost:22222")
+    ap.add_argument("--limit", type=int, default=100, help="조건당 문항 수 (기본 100, 전체 2655)")
+    ap.add_argument("--concurrency", type=int, default=None, help="모든 모델의 동시 요청 수를 이 값으로 (기본: 모델별 설정)")
+    ap.add_argument("--analyze-only", action="store_true", help="모델 호출 없이 쌓인 결과로 분석만")
+    args = ap.parse_args(argv)
+
+    load_dotenv(EXPERIMENTS_DIR / ".env")
+    dataset = datasets[args.dataset]
+    try:
+        runs = [models[m].resolve(args.api, offline=args.analyze_only) for m in args.models]
+    except OSError as e:
+        print(f"서버 연결 실패 ({args.api}): {e}\n터널/서버 상태 확인, 또는 --analyze-only")
+        return 1
+    if args.concurrency:
+        runs = [replace(r, concurrency=args.concurrency) for r in runs]
+    for r in runs:
+        print(f"모델: {r.model}  (동시 {r.concurrency}) → {results_path(r.model).name}")
+
+    instances = dataset.build(args.limit)
+    if not args.analyze_only:
+        asyncio.run(run(dataset, runs, instances))
+    return 0 if analyze(dataset, runs, instances) else 1

@@ -1,0 +1,45 @@
+"""실험 실행 진입점. 여기 레지스트리(DATASETS, MODELS)만 고쳐서 데이터셋·모델을 갈아끼운다.
+
+실행 (experiments/ 에서):
+  # 내 PC (터널 scripts/tunnel.sh 필요)
+  uv run python scripts/run.py                                   # 기본: 20문서 U자 × llama2-13b-chat (vLLM)
+  # 연구실 서버에서 직접
+  uv run python scripts/run.py --api http://localhost:22222 --limit 500
+  # 모델/데이터셋 고르기
+  uv run python scripts/run.py --models llama2-13b-chat llama3.1:8b --dataset 20docs
+  # 쌓인 결과로 분석만 (서버 연결 불필요)
+  uv run python scripts/run.py --models llama3.1:8b qwen3:8b gemma2:9b --analyze-only
+
+새 데이터셋: harness.Dataset 인터페이스(name, max_docs, build, analyze)를 구현해 DATASETS 에 추가.
+새 모델: harness.Ollama / harness.Vllm (또는 Model 인터페이스 구현)을 MODELS 에 추가.
+서버에 실제로 떠 있는 모델·경로는 server/docker-compose.yaml + Caddyfile 과 맞출 것.
+"""
+
+from __future__ import annotations
+
+import sys
+
+from harness import Dataset, Model, Ollama, UCurve, Vllm, main
+
+from context_study.task import LLAMA2_CHAT_SYSTEM_PROMPT
+
+# ── 데이터셋 ──────────────────────────────────────────────────────────
+DATASETS: dict[str, Dataset] = {
+    "20docs": UCurve(n_docs=20),  # 노트북 02와 같은 문항 (uid 공유)
+}
+
+# ── 모델 ──────────────────────────────────────────────────────────────
+MODELS: dict[str, Model] = {
+    # vLLM (현재 서버 구성: GPU 0+1, 2+6, 5+7 → Caddy /llama2). 논문과 같은 조건: fp16, 기본 시스템 프롬프트, 4096 초과 skip
+    "llama2-13b-chat": Vllm(route="/llama2/v1", offline_id="meta-llama/Llama-2-13b-chat-hf",
+                            system=LLAMA2_CHAT_SYSTEM_PROMPT),
+    # Ollama (예전 서버 구성 /g5 /g6 /g7, 지금은 서버에 없음 → 기존 결과 분석용: --analyze-only)
+    "llama3.1:8b": Ollama("llama3.1:8b", route="/g5"),
+    "qwen3:8b": Ollama("qwen3:8b", route="/g6", think=False),
+    "gemma2:9b": Ollama("gemma2:9b", route="/g7"),
+}
+
+DEFAULT_MODELS = ["llama2-13b-chat"]
+
+if __name__ == "__main__":
+    sys.exit(main(DATASETS, MODELS, DEFAULT_MODELS))

@@ -21,13 +21,15 @@ experiments/            uv project (Python 3.12) — the ONLY Python code. .env 
     02_u_curve_current_models.ipynb   main experiment: 3 models × 20 docs × all 20 gold positions + closed-book/oracle → u_shape_test
     01_reproduce_litm.ipynb           pick-and-run conditions (10/30 docs, paper positions)
 experiments/scripts/tunnel.sh       SSH tunnel to the lab server (required for every model call from a PC)
-experiments/scripts/run_u_curve.py  script copy of notebook 02 (user asked for the duplicate) for unattended runs on
-                        the server, from experiments/: `uv run python scripts/run_u_curve.py --api http://localhost:22222`.
-                        Same uids/results files as the notebook. Keep its config in sync with notebook 02.
-experiments/scripts/run_u_curve_llama2.py  same questions (imports build_instances from run_u_curve.py) against Llama-2-13b-chat on
-                        vLLM, run as the paper did: Llama-2 default system prompt (`task.LLAMA2_CHAT_SYSTEM_PROMPT`), fp16, and
-                        prompts over 4096 tokens skipped. Questions that vLLM rejects are excluded at every condition and not resent.
-                        The model id is read from `/v1/models`, so results/litm/hosted_vllm_<HF id>.jsonl is separate per weight source.
+experiments/scripts/       repeatable runs for unattended use on the server. Swap only the dataset and the model:
+  harness.py              the interface plus shared run/analyze/CLI. `Dataset` (name, max_docs, build(limit),
+                          analyze(df)) and `Model` (resolve(api) -> ModelRun(litellm model, kw, concurrency)).
+                          Implementations: `UCurve` (closed-book + oracle + position sweep, same uids as notebook 02),
+                          `Ollama`, `Vllm` (model id read from /v1/models, so the results file is separate per weight source).
+                          Questions the server rejects for context overflow are excluded at every condition and not resent.
+  run.py                  entry point plus registry (DATASETS, MODELS). A new experiment or model means a new entry here.
+                          From experiments/: `uv run python scripts/run.py --api http://localhost:22222 [--dataset 20docs]
+                          [--models llama2-13b-chat ...] [--limit N] [--analyze-only]`. Keep it in sync with notebook 02.
 server/                 lab server docker-compose.yaml + Caddyfile (the server runs them from its git clone: /raid/session/ys/context-study/server)
 data/raw/litm/          sparse clone of github.com/nelson-liu/lost-in-the-middle (gitignored, 245MB)
 results/litm/<model>.jsonl   raw model outputs — source of truth + resume cache (committed)
