@@ -1,0 +1,20 @@
+# 공용 알림 허브 (Apprise API): 어떤 프로세스든 POST 한 번 → Teams (및 다른 채널)로 전송.
+# 이 프로젝트와 독립적. 서버에서: cd notify && docker compose up -d
+#   보내기:  bin/notify "제목" "내용"   또는
+#            curl -X POST http://localhost:28000/notify/lab -H 'Content-Type: application/json' \
+#                 -d '{"title":"제목","body":"내용"}'
+#   보낼 곳(웹훅 URL)은 config/lab.yml 에만 둔다 (키 'lab' = 파일 이름, git에 안 올라감)
+services:
+  apprise:
+    image: caronc/apprise:latest
+    container_name: apprise
+    ports:
+      - "127.0.0.1:28000:8000"        # 서버 안에서만 접근 (외부 차단: 아무나 알림 못 보내게)
+    environment:
+      - APPRISE_STATEFUL_MODE=simple  # config/<키>.yml 파일을 그대로 읽음
+      - APPRISE_CONFIG_LOCK=yes       # API로 설정(웹훅 URL)을 읽거나 바꾸지 못하게 잠금
+      - APPRISE_WORKER_COUNT=2        # 기본값은 CPU 코어 수 비례 → 코어 많은 서버에서 워커 수백 개 뜸      - PUID=${PUID:-1000}            # config 파일 권한을 내 계정에 맞춤 (.env: install.sh 가 생성)
+      - PGID=${PGID:-1000}
+    volumes:
+      - ./config:/config
+    restart: unless-stopped

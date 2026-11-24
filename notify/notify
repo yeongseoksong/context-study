@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+# 알림 한 번 보내기:  notify "제목" ["내용"]     (내용 생략 시 stdin: echo hi | notify "제목")
+#   NOTIFY_URL (기본 http://localhost:28000/notify/lab) 로 Apprise API에 POST.
+#   알림이 실패해도 종료코드 0 (호출한 작업을 깨지 않게), 실패 사유는 stderr.
+set -uo pipefail
+
+URL="${NOTIFY_URL:-http://localhost:28000/notify/lab}"
+TITLE="${1:-알림}"
+if [[ $# -ge 2 ]]; then BODY="$2"; elif [[ ! -t 0 ]]; then BODY="$(cat)"; else BODY="$TITLE"; fi
+
+# JSON 문자열로 안전하게 감싸기 (따옴표·줄바꿈·제어문자). python3 는 우분투 기본 포함.
+json() { python3 -c 'import json,sys; print(json.dumps(sys.stdin.read()))'; }
+payload="{\"title\":$(printf '%s' "$TITLE" | json),\"body\":$(printf '%s' "${BODY:0:3500}" | json)}"
+
+resp="$(mktemp)"; trap 'rm -f "$resp"' EXIT
+if ! code=$(curl -sS -m 15 -o "$resp" -w '%{http_code}' -X POST "$URL" -H 'Content-Type: application/json' -d "$payload" 2>&1); then
+  echo "notify: 연결 실패 ($URL): $code  → apprise 컨테이너가 떠 있는지: docker ps | grep apprise" >&2
+elif [[ "$code" != 2* ]]; then
+  # Apprise 응답 예: 424 = Teams 등으로 전송 실패, 204/404 = config/<키>.yml 을 못 읽음
+  echo "notify: Apprise 가 HTTP $code 응답 → docker logs apprise --tail 20" >&2
+  head -c 500 "$resp" >&2; echo >&2
+fi
+exit 0
