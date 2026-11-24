@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this is
 
-Reproduction of *Lost in the Middle* (Liu et al., 2023) multi-document QA. Immediate goal: confirm the U-shaped accuracy-vs-gold-position curve. Planned follow-ups (not built yet): two gold docs, a doc asserting a wrong answer, and answer evidence spread across a multi-hop chain of docs. The user communicates in Korean.
+Reproduction of *Lost in the Middle* (Liu et al., 2023) multi-document QA. The U-curve is reproduced on NQ (Llama-2-13b-chat, 1000 questions). Follow-ups: (A) two gold docs = MuSiQue 2-hop with the hop paragraphs placed separately (`musique2hop_split`, built); (C) evidence spread across a multi-hop chain of docs (MuSiQue 3-hop, being designed). A wrong-answer-doc experiment was dropped from the plan. The user communicates in Korean.
 
 ## Layout and data flow
 
@@ -27,6 +27,7 @@ experiments/scripts/       repeatable runs for unattended use on the server. Swa
                           Implementations: `UCurve` (closed-book + oracle + position sweep, same uids as before),
                           `Ollama`, `Vllm` (model id read from /v1/models, so the results file is separate per weight source).
                           Questions the server rejects for context overflow are excluded at every condition and not resent.
+  status.py               progress per dataset × results file; use it to update the README experiment table.
   run.py                  entry point plus registry (DATASETS, MODELS). A new experiment or model means a new entry here.
                           From experiments/: `uv run python scripts/run.py --api http://localhost:22222 [--dataset 20docs]
                           [--models llama2-13b-chat ...] [--limit N] [--analyze-only]`. Notebook 02 uses the same registry, so there is nothing to keep in sync.
@@ -34,7 +35,8 @@ server/                 lab server docker-compose.yaml + Caddyfile (the server r
 data/raw/litm/          sparse clone of github.com/nelson-liu/lost-in-the-middle (gitignored, 245MB)
 data/musique/           MuSiQue answerable dev (committed). musique_1answer.jsonl = all 2417 questions with each question's
                         supporting paragraphs merged into ONE paragraph ("[Source k: title]\n text" blocks, title "A | B").
-                        musique_2hop.jsonl = its 1252 2-hop rows, made by scripts/make_musique_2hop.py.
+                        musique_2hop.jsonl (1252) / musique_3hop.jsonl (760 = 3hop1 chain + 3hop2 merge), made by
+                        scripts/make_musique_hops.py. Line number = q_idx, so never reorder these files.
 results/litm/<model>.jsonl   raw model outputs — source of truth + resume cache (committed)
 results/summary/litm.json    small aggregate written by export_summary() — the contract for a future review web page
 ```
@@ -51,7 +53,7 @@ results/summary/litm.json    small aggregate written by export_summary() — the
 
 ## Invariants that are easy to break
 
-- **uid and `condition` keys are the resume cache.** `run_batch` skips uids already answered without error. Formats: `litm/n{N}_g{pos}/{q_idx}`, `litm/closedbook/{q_idx}`, `litm/oracle/{q_idx}`. The prefix is `UCurve.source` (`litm` = NQ, `musique2hop` = MuSiQue 2-hop with `n19`, q_idx = line number in `musique_2hop.jsonl`; the 2 rows without 19 paragraphs are skipped). Two-gold split (`TwoGold`, dataset `musique2hop_split`): `musique2hop_split/n20_g{hop1}_{hop2}/{q_idx}` with `gold_pos`=hop1, `gold_pos2`=hop2, `musique2hop_split/oracle/{q_idx}` (both gold docs), and it reuses `musique2hop/closedbook/{q_idx}`. All datasets share `results/litm/<model>.jsonl`; `accuracy_summary_rows` splits them by the uid prefix (`dataset` field). Closed-book and oracle conditions carry `mode`; sweep rows don't (analysis uses `cond_mode` NaN to mean sweep). Changing these silently re-runs everything or mixes conditions.
+- **uid and `condition` keys are the resume cache.** `run_batch` skips uids already answered without error. Formats: `litm/n{N}_g{pos}/{q_idx}`, `litm/closedbook/{q_idx}`, `litm/oracle/{q_idx}`. The prefix is `UCurve.source` (`litm` = NQ; `musique{h}hop` = MuSiQue h-hop with the hop paragraphs merged into one doc, `n{20-h+1}`, q_idx = line number in `musique_{h}hop.jsonl`; rows whose original MuSiQue had fewer than 20 paragraphs are skipped). `SplitGold(hops, placements)` (datasets `musique{h}hop_split`) puts each hop paragraph at its own position in 20 docs: `musique{h}hop_split/n20_g{hop1}_{hop2}[_{hop3}]/{q_idx}` with `gold_pos`/`gold_pos2`/`gold_pos3` = hop1/hop2/hop3, plus `musique{h}hop_split/oracle/{q_idx}` (gold docs only, hop order) and `.../oracle_rev/{q_idx}` (reversed); it reuses `musique{h}hop/closedbook/{q_idx}`. 3-hop conditions carry `hop_type` (`3hop1`/`3hop2`); 2-hop ones don't (kept identical to records already written). All datasets share `results/litm/<model>.jsonl`; `accuracy_summary_rows` splits them by the uid prefix (`dataset` field). Closed-book and oracle conditions carry `mode` (`closedbook`/`oracle`/`oracle_rev`); sweep rows don't (analysis uses `cond_mode` NaN to mean sweep). Changing these silently re-runs everything or mixes conditions.
 - **`load_with_gold_at` builds every position from the `gold_at_0` file.** It moves the gold doc into the distractor list. This was verified identical to the paper's `gold_at_K` files for all published positions, and it also allows positions the paper never released.
 - **Same `seed` gives the same questions** at every position and condition. Comparisons rely on this.
 - **Indexing:** `gold_pos` is 0-indexed in code and JSONL. The prompt (`Document [k]`), plots, `accuracy_by_condition` labels, and `summary/litm.json` are 1-indexed, like the paper.

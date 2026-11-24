@@ -23,7 +23,7 @@ import pandas as pd
 from dotenv import load_dotenv
 
 from context_study.analysis import accuracy_by_position, accuracy_table, order_test, pair_accuracy, u_shape_test
-from context_study.data import Instance, load_musique_split_at, load_musique_with_gold_at, load_with_gold_at
+from context_study.data import GOLD_POS_KEYS, Instance, load_musique_merged_at, load_musique_split_at, load_with_gold_at, musique_n_docs
 from context_study.llm import check_setup
 from context_study.paths import EXPERIMENTS_DIR, RESULTS_DIR
 from context_study.report import export_summary, plot_pair_heatmap, plot_u_curve
@@ -72,10 +72,24 @@ class Model(Protocol):
 # ── 데이터셋 구현 ─────────────────────────────────────────────────────
 # 데이터 출처(= uid 접두사) → 정답 위치를 정해 문항을 만드는 함수. 시그니처: (n_docs, gold_pos, limit, seed)
 Loader = Callable[..., list[Instance]]
+
+
+def musique_merged(hops: int) -> Loader:
+    """MuSiQue hops-hop, 정답 문단을 하나로 합친 버전의 Loader. 문서 수는 hop 수로 정해진다 (2-hop 19, 3-hop 18)."""
+
+    def load(n_docs: int, gold_pos: int, limit: int | None = None, seed: int = 0) -> list[Instance]:
+        expected = musique_n_docs(hops, split=False)
+        assert n_docs == expected, f"musique{hops}hop 은 문서 {expected}개 (got n_docs={n_docs})"
+        return load_musique_merged_at(hops, gold_pos, limit=limit, seed=seed)
+
+    return load
+
+
 SOURCES: dict[str, Loader] = {
-    "litm": load_with_gold_at,                 # 논문 NQ (data/raw/litm)
-    "musique2hop": load_musique_with_gold_at,  # MuSiQue 2-hop, 정답 문단 2개를 하나로 합친 것 (data/musique)
-    # 정답 문단을 나눈 실험은 위치가 2개라 UCurve 가 아니라 TwoGold 가 쓴다
+    "litm": load_with_gold_at,              # 논문 NQ (data/raw/litm)
+    "musique2hop": musique_merged(2),       # MuSiQue, hop 문단들을 하나로 합친 것 (data/musique)
+    "musique3hop": musique_merged(3),
+    # 정답 문단을 나눈 실험은 위치가 여러 개라 UCurve 가 아니라 SplitGold 가 쓴다
 }
 
 
@@ -121,21 +135,26 @@ class UCurve:
         print(f"[{self.name}] closed-book {len(closedbook)} + oracle {len(oracle)} + sweep {len(sweep)} = {len(instances)} / 모델")
         return instances
 
-    def analyze(self, df: pd.DataFrame) -> pd.DataFrame:
+    def analyze(self, df: pd.DataFrame) -> pd.DataFrame | None:
         """U자 판정: primacy = 처음 - 가운데, recency = 끝 - 가운데, 두 95% CI 하한 > 0 이면 U자."""
+        if self.positions == ():
+            return None  # 기준선(closed-book, oracle)만 돌린 경우
         return u_shape_test(df, self.n_docs)
 
     def plot(self, df: pd.DataFrame, out_png: Path) -> None:
+        if self.positions == ():
+            print("(위치 조건이 없어 그래프 생략)")
+            return
         plot_u_curve(df, accuracy_by_position(df), out_png)
 
 
-# 정답 문서 2개 실험의 기본 위치 쌍 (0-indexed, (hop1, hop2)).
-#   논문 20문서 위치 {1,5,10,15,20} 중 서로 다른 두 자리 20쌍 + 인접 쌍 6개 (합친 문단에 가장 가까운 배치)
+# ── 정답 문단을 hop 별로 나눈 실험의 배치 (0-indexed, (hop1, hop2[, hop3])) ──
+# 2-hop: 논문 20문서 위치 {1,5,10,15,20} 중 서로 다른 두 자리 20쌍 + 인접 쌍 6개 (합친 문단에 가장 가까운 배치)
 GRID = (0, 4, 9, 14, 19)
 ADJACENT = ((0, 1), (1, 0), (9, 10), (10, 9), (18, 19), (19, 18))
 
 
-def default_pairs() -> tuple[tuple[int, int], ...]:
+def two_hop_pairs() -> tuple[tuple[int, ...], ...]:
     pairs = []
     for i in GRID:
         for j in GRID:
@@ -146,53 +165,84 @@ def default_pairs() -> tuple[tuple[int, int], ...]:
     return tuple(pairs)
 
 
-@dataclass(frozen=True)
-class TwoGold:
-    """MuSiQue 2-hop 의 정답 문단 2개를 나눠 hop1·hop2 를 각각 다른 위치에 둔다 (문서 20 = 정답 2 + 방해 18).
+# 3-hop (C 본 실험용, 여유 폭 점검 뒤에 사용). 1-indexed 로 쓰면:
+#   붙여서 (1,2,3) (9,10,11) (18,19,20) / 양 끝 (1,2,20) (1,19,20) / 퍼뜨려서 (1,10,20)
+#   가운데 한 개 (10,1,20) (1,20,10) / 역순 (3,2,1) (11,10,9) (20,19,18) (20,10,1)
+#   핵심 대결: (1,2,20) vs (9,10,11) = 근거 간 거리 가설 vs 최약 고리(가장 안 보이는 근거) 가설
+THREE_HOP_PLACEMENTS = (
+    (0, 1, 2), (8, 9, 10), (17, 18, 19),
+    (0, 1, 19), (0, 18, 19),
+    (0, 9, 19),
+    (9, 0, 19), (0, 19, 9),
+    (2, 1, 0), (10, 9, 8), (19, 18, 17), (19, 9, 0),
+)
 
-    - 질문은 합친 버전(musique2hop, 19문서)과 같은 seed·같은 q_idx → 두 실험을 질문끼리 비교 가능.
-    - closed-book 은 프롬프트가 같으므로 musique2hop 의 uid 를 그대로 쓴다 (다시 호출하지 않음).
-    - oracle = 정답 문서 2개만, hop1 → hop2 순서.
+
+@dataclass(frozen=True)
+class SplitGold:
+    """MuSiQue hops-hop 의 정답 문단을 hop 별로 나눠 각각 다른 위치에 둔다 (문서 20 = 정답 hops개 + 방해).
+
+    - 질문은 합친 버전(musique{hops}hop)과 같은 seed·같은 q_idx → 두 실험을 질문끼리 비교 가능.
+    - closed-book 은 프롬프트가 같으므로 합친 버전의 uid(musique{hops}hop/closedbook)를 그대로 쓴다.
+    - oracle = 정답 문서만 hop1 → hop2 → ..., oracle_rev = 같은 문서를 역순으로 (방해 문서 없이 순서 효과만).
+    - placements = () 이면 기준선만 (여유 폭 점검).
     """
 
-    n_docs: int = 20
-    pairs: tuple[tuple[int, int], ...] = field(default_factory=default_pairs)
+    hops: int = 2
+    placements: tuple[tuple[int, ...], ...] = ()
     seed: int = 0
     plot_kind: ClassVar[str] = "pair_heatmap"
 
     @property
     def name(self) -> str:
-        return f"musique2hop_split_{self.n_docs}docs"
+        return f"musique{self.hops}hop_split_20docs"
 
     @property
     def max_docs(self) -> int:
         return 20
 
     def build(self, limit: int) -> list[Instance]:
-        base = load_musique_split_at(self.n_docs, 0, 1, limit=limit, seed=self.seed)  # docs[0]=hop1, docs[1]=hop2
+        prefix = f"musique{self.hops}hop_split"
+        forward = tuple(range(self.hops))
+        base = load_musique_split_at(self.hops, forward, limit=limit, seed=self.seed)  # docs[:hops] = hop1, hop2, ...
         closedbook = []
         oracle = []
+        oracle_rev = []
         for i in base:
             q = i.condition["q_idx"]
-            closedbook.append(replace(i, uid=f"musique2hop/closedbook/{q}", docs=[],
-                                      condition={"n_docs": 0, "gold_pos": -1, "q_idx": q, "mode": "closedbook"}))
-            oracle.append(replace(i, uid=f"musique2hop_split/oracle/{q}", docs=i.docs[:2],
-                                  condition={"n_docs": 2, "gold_pos": 0, "gold_pos2": 1, "q_idx": q, "mode": "oracle"}))
+            extra = {}
+            if "hop_type" in i.condition:
+                extra["hop_type"] = i.condition["hop_type"]
+            closedbook.append(replace(i, uid=f"musique{self.hops}hop/closedbook/{q}", docs=[],
+                                      condition={"n_docs": 0, "gold_pos": -1, "q_idx": q, "mode": "closedbook", **extra}))
+            gold_docs = i.docs[:self.hops]
+            oracle_cond = {"n_docs": self.hops, "q_idx": q, "mode": "oracle", **extra}
+            rev_cond = {"n_docs": self.hops, "q_idx": q, "mode": "oracle_rev", **extra}
+            for k in range(self.hops):
+                oracle_cond[GOLD_POS_KEYS[k]] = k
+                rev_cond[GOLD_POS_KEYS[k]] = self.hops - 1 - k
+            oracle.append(replace(i, uid=f"{prefix}/oracle/{q}", docs=gold_docs, condition=oracle_cond))
+            oracle_rev.append(replace(i, uid=f"{prefix}/oracle_rev/{q}", docs=list(reversed(gold_docs)), condition=rev_cond))
         sweep = []
-        for pos1, pos2 in self.pairs:
-            sweep.extend(load_musique_split_at(self.n_docs, pos1, pos2, limit=limit, seed=self.seed))
-        instances = closedbook + oracle + sweep
+        for positions in self.placements:
+            sweep.extend(load_musique_split_at(self.hops, positions, limit=limit, seed=self.seed))
+        instances = closedbook + oracle + oracle_rev + sweep
         assert len({i.uid for i in instances}) == len(instances)
-        print(f"[{self.name}] closed-book {len(closedbook)} + oracle {len(oracle)} + 위치 쌍 {len(self.pairs)}개 {len(sweep)}"
-              f" = {len(instances)} / 모델")
+        print(f"[{self.name}] closed-book {len(closedbook)} + oracle {len(oracle)} + oracle_rev {len(oracle_rev)}"
+              f" + 배치 {len(self.placements)}개 {len(sweep)} = {len(instances)} / 모델")
         return instances
 
-    def analyze(self, df: pd.DataFrame) -> pd.DataFrame:
-        """순서 효과: 같은 두 자리에서 hop1이 앞일 때 - hop2가 앞일 때 (질문끼리 짝지은 bootstrap)."""
-        return order_test(df)
+    def analyze(self, df: pd.DataFrame) -> pd.DataFrame | None:
+        """2-hop: 순서 효과 (같은 두 자리에서 hop1이 앞 - hop2가 앞, 질문끼리 짝지은 bootstrap). 3-hop: 아직 없음."""
+        if self.hops == 2 and self.placements:
+            return order_test(df)
+        return None
 
     def plot(self, df: pd.DataFrame, out_png: Path) -> None:
-        plot_pair_heatmap(df, pair_accuracy(df), out_png)
+        if self.hops == 2 and self.placements:
+            plot_pair_heatmap(df, pair_accuracy(df), out_png)
+            return
+        print("(이 설정의 그래프는 아직 없음: 조건별 정확도 표를 볼 것)")
 
 
 # ── 모델 구현 ─────────────────────────────────────────────────────────
@@ -289,7 +339,7 @@ def load(runs: list[ModelRun], instances: list[Instance]) -> tuple[pd.DataFrame,
 
 
 def print_verdicts(verdicts: pd.DataFrame) -> None:
-    """Dataset.analyze 결과를 한 줄씩 판정으로. UCurve(u_shape_test) / TwoGold(order_test) 를 열 이름으로 구분."""
+    """Dataset.analyze 결과를 한 줄씩 판정으로. UCurve(u_shape_test) / SplitGold(order_test) 를 열 이름으로 구분."""
     if "effect" in verdicts:
         print("== 순서 효과  (hop1→hop2 배치 - hop2→hop1 배치, 같은 두 자리끼리, [95% CI])")
         for r in verdicts.itertuples():
@@ -340,9 +390,11 @@ def analyze(dataset: Dataset, runs: list[ModelRun], instances: list[Instance]) -
         print("\n(다 끝난 모델이 없어 판정은 건너뜀)")
         return False
     verdicts = dataset.analyze(df[df["model"].isin(done)])
-    if verdicts is not None:
+    if verdicts is not None and not verdicts.empty:
         print()
         print_verdicts(verdicts)
+    else:
+        print("\n(이 데이터셋 설정에는 판정 검정이 없음)")
     export_summary()
     return len(done) == len(runs)
 

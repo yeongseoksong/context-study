@@ -19,7 +19,7 @@ from __future__ import annotations
 
 import sys
 
-from harness import Dataset, Model, Ollama, TwoGold, UCurve, Vllm, main
+from harness import Dataset, Model, Ollama, SplitGold, UCurve, Vllm, main, two_hop_pairs
 
 from context_study.task import LLAMA2_CHAT_SYSTEM_PROMPT
 
@@ -29,7 +29,11 @@ DATASETS: dict[str, Dataset] = {
     # MuSiQue 2-hop (1252문항 중 문단 19개인 1250문항): 합친 정답 문단 1 + 방해 18
     "musique2hop": UCurve(n_docs=19, source="musique2hop"),
     # 같은 1250문항, 정답 문단 2개를 나눠 hop1·hop2 위치를 따로 (문서 20 = 정답 2 + 방해 18, 위치 쌍 26개)
-    "musique2hop_split": TwoGold(),
+    "musique2hop_split": SplitGold(hops=2, placements=two_hop_pairs()),
+    # MuSiQue 3-hop (3hop1 체인 558 + 3hop2 합류 188 = 746문항). 지금은 여유 폭 점검: 기준선만.
+    #   본 실험 때: musique3hop 에 positions=(0, 9, 17), musique3hop_split 에 placements=THREE_HOP_PLACEMENTS
+    "musique3hop": UCurve(n_docs=18, positions=(), source="musique3hop"),   # closed-book + 합친 oracle
+    "musique3hop_split": SplitGold(hops=3),                                 # 나눈 oracle 정방향 + 역방향
 }
 
 # ── 모델 ──────────────────────────────────────────────────────────────

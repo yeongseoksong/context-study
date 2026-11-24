@@ -26,20 +26,25 @@ def accuracy_by_position(df: pd.DataFrame) -> pd.DataFrame:
     return out
 
 
+EXTRA_POS_COLS = ("cond_gold_pos2", "cond_gold_pos3")  # 정답 문서가 2·3개인 실험의 hop2·hop3 위치
+
+
 def _with_gold_pos2(df: pd.DataFrame) -> pd.DataFrame:
-    """정답 문서가 2개인 실험의 두 번째 위치 열(cond_gold_pos2). 없는 실험이면 비어 있는(NaN) 열을 붙인다."""
-    if "cond_gold_pos2" in df:
-        return df
-    return df.assign(cond_gold_pos2=np.nan)
+    """hop2·hop3 위치 열(cond_gold_pos2, cond_gold_pos3)이 없으면 비어 있는(NaN) 열로 붙인다."""
+    for col in EXTRA_POS_COLS:
+        if col not in df:
+            df = df.assign(**{col: np.nan})  # assign(**{...}) ≈ 객체 spread 로 열 이름을 변수로 지정
+    return df
 
 
 def accuracy_by_condition(df: pd.DataFrame) -> pd.DataFrame:
-    """조건마다 한 줄: closedbook, oracle, '20docs @ gold 1', 정답 2개면 '20docs @ gold 1+5' (1-indexed)."""
+    """조건마다 한 줄: closedbook, oracle, oracle_rev, '20docs @ gold 1', 정답 2·3개면 '20docs @ gold 1+5(+20)' (1-indexed)."""
     df = _with_gold_pos2(df)
     pos_label = (df["cond_gold_pos"].fillna(-1).astype(int) + 1).astype(str)
-    has_pos2 = df["cond_gold_pos2"].notna()
-    pos2_label = "+" + (df["cond_gold_pos2"].fillna(-1).astype(int) + 1).astype(str)
-    pos_label = pos_label.where(~has_pos2, pos_label + pos2_label)
+    for col in EXTRA_POS_COLS:
+        has_pos = df[col].notna()
+        extra_label = "+" + (df[col].fillna(-1).astype(int) + 1).astype(str)
+        pos_label = pos_label.where(~has_pos, pos_label + extra_label)
     label = df["cond_mode"].where(
         df["cond_mode"].notna(),
         df["cond_n_docs"].astype(int).astype(str) + "docs @ gold " + pos_label,
@@ -55,10 +60,9 @@ def accuracy_table(df: pd.DataFrame) -> pd.DataFrame:
     acc = accuracy_by_condition(df)
 
     def order(label: str) -> tuple[int, ...]:
-        if label == "closedbook":
-            return (-2,)
-        if label == "oracle":
-            return (-1,)
+        baselines = ["closedbook", "oracle", "oracle_rev"]
+        if label in baselines:
+            return (-len(baselines) + baselines.index(label),)
         n, positions = label.split("docs @ gold ")  # positions: "5" 또는 "1+5"
         key = [int(n)]
         for pos in positions.split("+"):
@@ -73,12 +77,12 @@ def accuracy_summary_rows(df: pd.DataFrame) -> list[dict]:
     """(모델, 모드, 문서 수, 위치)별 정확도를 요약 JSON 행 형식으로. report.export_summary 가 쓴다.
 
     행: {dataset, model, mode: "closedbook"|"oracle"|"sweep", n_docs, gold_pos (1-indexed, 기준선은 None),
-         gold_pos2 (정답 문서가 2개인 실험의 두 번째 위치, 아니면 None), acc, n, ci95}
+         gold_pos2·gold_pos3 (정답 문서가 2·3개인 실험의 hop2·hop3 위치, 아니면 None), acc, n, ci95}
     dataset 은 uid 접두사 (litm = 논문 NQ, musique2hop = MuSiQue 2-hop). 같은 모델 파일에 섞여 있으므로 이걸로 나눈다.
     """
     df = _with_gold_pos2(df)
     df = df.assign(dataset=df["uid"].str.split("/").str[0])  # "musique2hop/oracle/3" → "musique2hop"
-    keys = ["dataset", "model", "cond_mode", "cond_n_docs", "cond_gold_pos", "cond_gold_pos2"]
+    keys = ["dataset", "model", "cond_mode", "cond_n_docs", "cond_gold_pos", "cond_gold_pos2", "cond_gold_pos3"]
     g = df.groupby(keys, dropna=False)["correct"].agg(acc="mean", n="count").reset_index()
     return [
         {
@@ -88,6 +92,7 @@ def accuracy_summary_rows(df: pd.DataFrame) -> list[dict]:
             "n_docs": int(r.cond_n_docs),
             "gold_pos": None if isinstance(r.cond_mode, str) else int(r.cond_gold_pos) + 1,
             "gold_pos2": None if isinstance(r.cond_mode, str) or pd.isna(r.cond_gold_pos2) else int(r.cond_gold_pos2) + 1,
+            "gold_pos3": None if isinstance(r.cond_mode, str) or pd.isna(r.cond_gold_pos3) else int(r.cond_gold_pos3) + 1,
             "acc": round(float(r.acc), 4),
             "n": int(r.n),
             "ci95": round(ci95(r.acc, r.n), 4),
@@ -144,7 +149,7 @@ def pair_accuracy(df: pd.DataFrame) -> pd.DataFrame:
     열: model, cond_gold_pos(hop1), cond_gold_pos2(hop2), acc, n, ci95, order("hop1→hop2"/"hop2→hop1"), distance
     """
     df = _with_gold_pos2(df)
-    pairs = df[df["cond_mode"].isna() & df["cond_gold_pos2"].notna()]
+    pairs = df[df["cond_mode"].isna() & df["cond_gold_pos2"].notna() & df["cond_gold_pos3"].isna()]  # 정답 2개 배치만
     g = pairs.groupby(["model", "cond_gold_pos", "cond_gold_pos2"])["correct"]
     out = g.agg(acc="mean", n="count").reset_index()
     out["ci95"] = [ci95(a, n) for a, n in zip(out["acc"], out["n"])]
@@ -162,7 +167,7 @@ def order_test(df: pd.DataFrame, n_boot: int = 2000, seed: int = 0) -> pd.DataFr
     - 양수면 '읽는 순서대로 놓였을 때' 유리하다는 뜻.
     """
     df = _with_gold_pos2(df)
-    pairs = df[df["cond_mode"].isna() & df["cond_gold_pos2"].notna()]
+    pairs = df[df["cond_mode"].isna() & df["cond_gold_pos2"].notna() & df["cond_gold_pos3"].isna()]  # 정답 2개 배치만
     rng = np.random.default_rng(seed)
     rows = []
     for model, g in pairs.groupby("model"):

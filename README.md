@@ -5,6 +5,51 @@ Lost in the Middle (Liu et al., 2023) 재현: 정답 문서 위치별 정확도�
 데이터: [nelson-liu/lost-in-the-middle](https://github.com/nelson-liu/lost-in-the-middle) `qa_data/` → `data/raw/litm/` (NQ-Open 2655문항).
 프롬프트·메트릭(best_subspan_em)은 원 repo 그대로, greedy, max_tokens=100.
 
+## 실험 현황
+
+✅ 완료 · 🔄 진행 중 · ⬜ 시작 전 · ✖ 계획에서 제외. 위치는 1-indexed.
+체크는 결과 파일 기준이다. 갱신할 때는 `cd experiments && uv run python scripts/status.py [--dataset ...] [--limit N]`로 확인한다.
+"완료"는 모든 uid가 성공했거나, 컨텍스트 초과(4096 토큰)로 거절된 것을 뜻한다. 거절된 질문은 그 모델의 모든 조건에서 빠진다.
+
+### 실험 목록
+
+| | 실험 | `--dataset` | 조건 | 문항 | 호출 수 / 모델 | Llama-2-13b-chat (vLLM) | llama3.1·qwen3·gemma2 (Ollama) |
+|---|---|---|---|---|---|---|---|
+| 재현 | NQ 20문서 U자 | `20docs` | closed-book, oracle, 정답 위치 1–20 | NQ 1000 (`--limit 1000`) | 22,000 | ✅ U자 재현 (978문항, primacy +0.05, recency +0.11) | ⬜ (100문항만 ✅) |
+| A | MuSiQue 2-hop, 정답 문단 **합침** (U자) | `musique2hop` | closed-book, oracle(합친 1문서), 위치 1–19 | 2-hop 1250 | 26,250 | 🔄 956 + 초과 80 / 26,250 | ⬜ |
+| A | MuSiQue 2-hop, 정답 문단 **나눔** (hop1·hop2 위치 따로) | `musique2hop_split` | oracle(정방향), oracle_rev, 위치 쌍 26개 (아래 표) | 2-hop 1250 (같은 질문) | 36,250 | ⬜ | ⬜ |
+| C-0 | 3-hop 여유 폭 점검: 합친 쪽 | `musique3hop` | closed-book, oracle(합친 1문서) | 3-hop 746 (체인 558 + 합류 188) | 1,492 | ⬜ | ⬜ |
+| C-0 | 3-hop 여유 폭 점검: 나눈 쪽 | `musique3hop_split` | oracle(hop1→2→3), oracle_rev(hop3→2→1) | 3-hop 746 | 2,238 (closed-book 공유) | ⬜ | ⬜ |
+| C-1 | 3-hop 합친 문단 위치 | `musique3hop` + `positions=(0, 9, 17)` | 위치 1, 10, 18 | 3-hop 746 | +2,238 | ⬜ C-0 결과 보고 결정 | ⬜ |
+| C-2 | 3-hop 나눈 문단 배치 | `musique3hop_split` + `placements=THREE_HOP_PLACEMENTS` | 배치 12개 (아래 표) | 3-hop 746 | +8,952 | ⬜ C-0 결과 보고 결정 | ⬜ |
+| B | 오답을 주장하는 문서 | | | | | ✖ 제외 | ✖ |
+
+C-0에서 3-hop의 나눈 oracle이 0.3 미만이면 위치 효과가 바닥에 깔려 보이지 않는다. 그 경우 C는 2-hop(`musique2hop_split`) 결과로 한정한다.
+
+### A: 2-hop 위치 쌍 26개 (`harness.two_hop_pairs`)
+
+| 묶음 | (hop1, hop2) | 개수 |
+|---|---|---|
+| 격자 | {1, 5, 10, 15, 20} 중 서로 다른 두 자리, 순서 포함 | 20 |
+| 인접 (합친 문단에 가장 가까운 배치) | (1,2) (2,1) (10,11) (11,10) (19,20) (20,19) | 6 |
+
+판정: 순서 효과 = 같은 두 자리에서 (hop1이 앞) − (hop2가 앞). 질문끼리 짝지은 bootstrap 95% CI를 쓴다(`analysis.order_test`).
+그래프: hop1 위치 × hop2 위치 히트맵.
+
+### C: 3-hop 배치 12개 (`harness.THREE_HOP_PLACEMENTS`)
+
+선행 연구가 충돌한다. Baker et al. 2024는 근거 사이 **거리**가 중요하다고 보고, Weakest Link(ACL 2026, MuSiQue)는 **가장 안 보이는 근거의 절대 위치**만 중요하다고 본다. 아래 배치는 두 가설이 서로 다른 결과를 예측하도록 골랐다.
+
+| 묶음 | (hop1, hop2, hop3) | 거리 | 가장 안 보이는 근거 | 무엇을 가르나 |
+|---|---|---|---|---|
+| 붙여서 | (1,2,3) (9,10,11) (18,19,20) | 작음 | 처음 / **가운데** / 끝 | 붙어 있어도 가운데면 떨어지나 |
+| 양 끝 | (1,2,20) (1,19,20) | **큼** | 처음·끝 | **(1,2,20) vs (9,10,11)**: 거리 가설이 맞으면 (9,10,11)이, 최약 고리 가설이 맞으면 (1,2,20)이 높다 |
+| 퍼뜨려서 | (1,10,20) | 큼 | 가운데 | |
+| 가운데 한 개 | (10,1,20) (1,20,10) + (1,10,20) | 큼 | hop k만 가운데 | 어느 hop이 가운데 있을 때 가장 크게 떨어지나 |
+| 역순 | (3,2,1) (11,10,9) (20,19,18) (20,10,1) | 같음 | 같음 | 추론 순서 효과 |
+
+분석은 3hop1(체인)과 3hop2(합류)를 나눠서 한다(`cond_hop_type`). 합류형은 hop1과 hop2가 서로 독립이라 순서 효과가 작을 것으로 예측한다.
+
 ## 구조
 ```
 experiments/              Python (uv 프로젝트): src/context_study, jupyter/, .env
@@ -113,10 +158,11 @@ uv run python scripts/run_u_curve.py --analyze-only
 ## summary/litm.json 형식
 ```json
 {"experiment": "lost-in-the-middle", "metric": "best_subspan_em", "generated_at": "...",
- "rows": [{"model": "...", "mode": "closedbook|oracle|sweep", "n_docs": 20,
-           "gold_pos": 5, "acc": 0.8, "n": 200, "ci95": 0.055}]}
+ "rows": [{"dataset": "litm|musique2hop|musique2hop_split|...", "model": "...",
+           "mode": "closedbook|oracle|oracle_rev|sweep", "n_docs": 20,
+           "gold_pos": 5, "gold_pos2": null, "gold_pos3": null, "acc": 0.8, "n": 200, "ci95": 0.055}]}
 ```
-`gold_pos`는 1-indexed(논문 그래프와 동일), baseline은 `null`.
+`dataset`은 uid 접두사. 위치는 1-indexed(논문 그래프와 동일), baseline은 `null`. `gold_pos2`·`gold_pos3`는 정답 문단을 hop별로 나눈 실험의 hop2·hop3 위치.
 
 ## 코드 (experiments/src/context_study)
 역할별 3계층. 의존은 위 → 아래 한 방향 (데이터 계층은 다른 계층을 모름).
@@ -131,12 +177,3 @@ uv run python scripts/run_u_curve.py --analyze-only
 | 결과 | `store.py` | 결과 jsonl 형식, 읽기/쓰기(`results_path`, `load_results`, 완료 uid) |
 | | `analysis.py` | 조건·위치별 정확도 + 95% CI, `u_shape_test` (DataFrame → DataFrame) |
 | | `report.py` | U자 곡선 그래프(`plot_u_curve`), 요약 JSON(`export_summary`) |
-
-## 확장 실험 (TODO)
-노트북에서 `Instance` 리스트만 새로 구성하면 `run_batch`/analysis 재사용.
-
-| 실험 | 구성 |
-|---|---|
-| 정답 2개 | gold 문서 2개를 (i, j) 위치 grid에 배치 |
-| 오답 문서 | gold + 오답을 주장하는 문서, 위치 교차 → 어느 쪽을 따르는지 |
-| 문서 간 그래프 | multi-hop 체인(HotpotQA/2Wiki/MuSiQue), hop 간 거리·순서·위치 조작 |
