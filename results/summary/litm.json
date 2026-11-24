@@ -1,205 +1,205 @@
 {
   "experiment": "lost-in-the-middle",
   "metric": "best_subspan_em",
-  "generated_at": "2026-11-24T08:38:38+00:00",
+  "generated_at": "2026-11-24T10:42:04+00:00",
   "rows": [
     {
       "model": "hosted_vllm/meta-llama/Llama-2-13b-chat-hf",
       "mode": "closedbook",
       "n_docs": 0,
       "gold_pos": null,
-      "acc": 0.3,
-      "n": 100,
-      "ci95": 0.0898
+      "acc": 0.303,
+      "n": 1000,
+      "ci95": 0.0285
     },
     {
       "model": "hosted_vllm/meta-llama/Llama-2-13b-chat-hf",
       "mode": "oracle",
       "n_docs": 1,
       "gold_pos": null,
-      "acc": 0.88,
-      "n": 100,
-      "ci95": 0.0637
+      "acc": 0.883,
+      "n": 1000,
+      "ci95": 0.0199
     },
     {
       "model": "hosted_vllm/meta-llama/Llama-2-13b-chat-hf",
       "mode": "sweep",
       "n_docs": 20,
       "gold_pos": 1,
-      "acc": 0.6429,
-      "n": 98,
-      "ci95": 0.0949
+      "acc": 0.6002,
+      "n": 978,
+      "ci95": 0.0307
     },
     {
       "model": "hosted_vllm/meta-llama/Llama-2-13b-chat-hf",
       "mode": "sweep",
       "n_docs": 20,
       "gold_pos": 2,
-      "acc": 0.5816,
-      "n": 98,
-      "ci95": 0.0977
+      "acc": 0.5327,
+      "n": 978,
+      "ci95": 0.0313
     },
     {
       "model": "hosted_vllm/meta-llama/Llama-2-13b-chat-hf",
       "mode": "sweep",
       "n_docs": 20,
       "gold_pos": 3,
-      "acc": 0.5918,
-      "n": 98,
-      "ci95": 0.0973
+      "acc": 0.5327,
+      "n": 978,
+      "ci95": 0.0313
     },
     {
       "model": "hosted_vllm/meta-llama/Llama-2-13b-chat-hf",
       "mode": "sweep",
       "n_docs": 20,
       "gold_pos": 4,
-      "acc": 0.551,
-      "n": 98,
-      "ci95": 0.0985
+      "acc": 0.5266,
+      "n": 978,
+      "ci95": 0.0313
     },
     {
       "model": "hosted_vllm/meta-llama/Llama-2-13b-chat-hf",
       "mode": "sweep",
       "n_docs": 20,
       "gold_pos": 5,
-      "acc": 0.5918,
-      "n": 98,
-      "ci95": 0.0973
+      "acc": 0.5204,
+      "n": 978,
+      "ci95": 0.0313
     },
     {
       "model": "hosted_vllm/meta-llama/Llama-2-13b-chat-hf",
       "mode": "sweep",
       "n_docs": 20,
       "gold_pos": 6,
-      "acc": 0.5918,
-      "n": 98,
-      "ci95": 0.0973
+      "acc": 0.5337,
+      "n": 978,
+      "ci95": 0.0313
     },
     {
       "model": "hosted_vllm/meta-llama/Llama-2-13b-chat-hf",
       "mode": "sweep",
       "n_docs": 20,
       "gold_pos": 7,
-      "acc": 0.5918,
-      "n": 98,
-      "ci95": 0.0973
+      "acc": 0.544,
+      "n": 978,
+      "ci95": 0.0312
     },
     {
       "model": "hosted_vllm/meta-llama/Llama-2-13b-chat-hf",
       "mode": "sweep",
       "n_docs": 20,
       "gold_pos": 8,
-      "acc": 0.602,
-      "n": 98,
-      "ci95": 0.0969
+      "acc": 0.5429,
+      "n": 978,
+      "ci95": 0.0312
     },
     {
       "model": "hosted_vllm/meta-llama/Llama-2-13b-chat-hf",
       "mode": "sweep",
       "n_docs": 20,
       "gold_pos": 9,
-      "acc": 0.6122,
-      "n": 98,
-      "ci95": 0.0965
+      "acc": 0.5389,
+      "n": 978,
+      "ci95": 0.0312
     },
     {
       "model": "hosted_vllm/meta-llama/Llama-2-13b-chat-hf",
       "mode": "sweep",
       "n_docs": 20,
       "gold_pos": 10,
-      "acc": 0.5918,
-      "n": 98,
-      "ci95": 0.0973
+      "acc": 0.5481,
+      "n": 978,
+      "ci95": 0.0312
     },
     {
       "model": "hosted_vllm/meta-llama/Llama-2-13b-chat-hf",
       "mode": "sweep",
       "n_docs": 20,
       "gold_pos": 11,
-      "acc": 0.551,
-      "n": 98,
-      "ci95": 0.0985
+      "acc": 0.5481,
+      "n": 978,
+      "ci95": 0.0312
     },
     {
       "model": "hosted_vllm/meta-llama/Llama-2-13b-chat-hf",
       "mode": "sweep",
       "n_docs": 20,
       "gold_pos": 12,
-      "acc": 0.5918,
-      "n": 98,
-      "ci95": 0.0973
+      "acc": 0.5593,
+      "n": 978,
+      "ci95": 0.0311
     },
     {
       "model": "hosted_vllm/meta-llama/Llama-2-13b-chat-hf",
       "mode": "sweep",
       "n_docs": 20,
       "gold_pos": 13,
-      "acc": 0.6122,
-      "n": 98,
-      "ci95": 0.0965
+      "acc": 0.5593,
+      "n": 978,
+      "ci95": 0.0311
     },
     {
       "model": "hosted_vllm/meta-llama/Llama-2-13b-chat-hf",
       "mode": "sweep",
       "n_docs": 20,
       "gold_pos": 14,
-      "acc": 0.6224,
-      "n": 98,
-      "ci95": 0.096
+      "acc": 0.5777,
+      "n": 978,
+      "ci95": 0.031
     },
     {
       "model": "hosted_vllm/meta-llama/Llama-2-13b-chat-hf",
       "mode": "sweep",
       "n_docs": 20,
       "gold_pos": 15,
-      "acc": 0.6224,
-      "n": 98,
-      "ci95": 0.096
+      "acc": 0.5971,
+      "n": 978,
+      "ci95": 0.0307
     },
     {
       "model": "hosted_vllm/meta-llama/Llama-2-13b-chat-hf",
       "mode": "sweep",
       "n_docs": 20,
       "gold_pos": 16,
-      "acc": 0.602,
-      "n": 98,
-      "ci95": 0.0969
+      "acc": 0.6074,
+      "n": 978,
+      "ci95": 0.0306
     },
     {
       "model": "hosted_vllm/meta-llama/Llama-2-13b-chat-hf",
       "mode": "sweep",
       "n_docs": 20,
       "gold_pos": 17,
-      "acc": 0.6122,
-      "n": 98,
-      "ci95": 0.0965
+      "acc": 0.6002,
+      "n": 978,
+      "ci95": 0.0307
     },
     {
       "model": "hosted_vllm/meta-llama/Llama-2-13b-chat-hf",
       "mode": "sweep",
       "n_docs": 20,
       "gold_pos": 18,
-      "acc": 0.5918,
-      "n": 98,
-      "ci95": 0.0973
+      "acc": 0.592,
+      "n": 978,
+      "ci95": 0.0308
     },
     {
       "model": "hosted_vllm/meta-llama/Llama-2-13b-chat-hf",
       "mode": "sweep",
       "n_docs": 20,
       "gold_pos": 19,
-      "acc": 0.6224,
-      "n": 98,
-      "ci95": 0.096
+      "acc": 0.6278,
+      "n": 978,
+      "ci95": 0.0303
     },
     {
       "model": "hosted_vllm/meta-llama/Llama-2-13b-chat-hf",
       "mode": "sweep",
       "n_docs": 20,
       "gold_pos": 20,
-      "acc": 0.6633,
-      "n": 98,
-      "ci95": 0.0936
+      "acc": 0.6656,
+      "n": 978,
+      "ci95": 0.0296
     },
     {
       "model": "ollama_chat/gemma2:9b",
