@@ -19,7 +19,7 @@ from __future__ import annotations
 
 import sys
 
-from harness import Dataset, Model, Ollama, UCurve, Vllm, main
+from harness import Dataset, Model, Ollama, TwoGold, UCurve, Vllm, main
 
 from context_study.task import LLAMA2_CHAT_SYSTEM_PROMPT
 
@@ -28,6 +28,8 @@ DATASETS: dict[str, Dataset] = {
     "20docs": UCurve(n_docs=20),  # 노트북 02와 같은 문항 (uid 공유)
     # MuSiQue 2-hop (1252문항 중 문단 19개인 1250문항): 합친 정답 문단 1 + 방해 18
     "musique2hop": UCurve(n_docs=19, source="musique2hop"),
+    # 같은 1250문항, 정답 문단 2개를 나눠 hop1·hop2 위치를 따로 (문서 20 = 정답 2 + 방해 18, 위치 쌍 26개)
+    "musique2hop_split": TwoGold(),
 }
 
 # ── 모델 ──────────────────────────────────────────────────────────────

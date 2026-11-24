@@ -15,18 +15,18 @@ import asyncio
 import json
 import os
 import urllib.request
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from pathlib import Path
-from typing import Callable, Protocol
+from typing import Callable, ClassVar, Protocol
 
 import pandas as pd
 from dotenv import load_dotenv
 
-from context_study.analysis import accuracy_by_position, accuracy_table, u_shape_test
-from context_study.data import Instance, load_musique_with_gold_at, load_with_gold_at
+from context_study.analysis import accuracy_by_position, accuracy_table, order_test, pair_accuracy, u_shape_test
+from context_study.data import Instance, load_musique_split_at, load_musique_with_gold_at, load_with_gold_at
 from context_study.llm import check_setup
 from context_study.paths import EXPERIMENTS_DIR, RESULTS_DIR
-from context_study.report import export_summary, plot_u_curve
+from context_study.report import export_summary, plot_pair_heatmap, plot_u_curve
 from context_study.runner import run_batch
 from context_study.store import failed_uids, load_results, results_path
 
@@ -37,7 +37,8 @@ OVERFLOW = ("maximum context length", "ContextWindowExceeded")
 
 # ── 인터페이스 ────────────────────────────────────────────────────────
 class Dataset(Protocol):
-    name: str      # 결과 그래프 파일 이름에 쓰임 (plot_path 참고)
+    name: str       # 결과 그래프 파일 이름에 쓰임 (plot_path 참고)
+    plot_kind: str  # 그래프 종류 = 파일 이름 앞부분 (u_curve / pair_heatmap)
     max_docs: int  # 가장 긴 조건의 문서 수 → check_setup(long_docs=...)
 
     def build(self, limit: int) -> list[Instance]:
@@ -45,7 +46,11 @@ class Dataset(Protocol):
         ...
 
     def analyze(self, df: pd.DataFrame) -> pd.DataFrame | None:
-        """(선택) 모델별 판정 표. 없으면 None."""
+        """(선택) 모델별 판정 표. 없으면 None. 출력은 print_verdicts 가 열 이름을 보고 고른다."""
+        ...
+
+    def plot(self, df: pd.DataFrame, out_png: Path) -> None:
+        """결과 그래프를 out_png 에 저장."""
         ...
 
 
@@ -70,6 +75,7 @@ Loader = Callable[..., list[Instance]]
 SOURCES: dict[str, Loader] = {
     "litm": load_with_gold_at,                 # 논문 NQ (data/raw/litm)
     "musique2hop": load_musique_with_gold_at,  # MuSiQue 2-hop, 정답 문단 2개를 하나로 합친 것 (data/musique)
+    # 정답 문단을 나눈 실험은 위치가 2개라 UCurve 가 아니라 TwoGold 가 쓴다
 }
 
 
@@ -81,6 +87,7 @@ class UCurve:
     positions: tuple[int, ...] | None = None  # 0-indexed. None = 0..n_docs-1 전부
     seed: int = 0
     source: str = "litm"  # SOURCES 키. uid 접두사도 이것 (litm/..., musique2hop/...)
+    plot_kind: ClassVar[str] = "u_curve"
 
     @property
     def name(self) -> str:
@@ -117,6 +124,75 @@ class UCurve:
     def analyze(self, df: pd.DataFrame) -> pd.DataFrame:
         """U자 판정: primacy = 처음 - 가운데, recency = 끝 - 가운데, 두 95% CI 하한 > 0 이면 U자."""
         return u_shape_test(df, self.n_docs)
+
+    def plot(self, df: pd.DataFrame, out_png: Path) -> None:
+        plot_u_curve(df, accuracy_by_position(df), out_png)
+
+
+# 정답 문서 2개 실험의 기본 위치 쌍 (0-indexed, (hop1, hop2)).
+#   논문 20문서 위치 {1,5,10,15,20} 중 서로 다른 두 자리 20쌍 + 인접 쌍 6개 (합친 문단에 가장 가까운 배치)
+GRID = (0, 4, 9, 14, 19)
+ADJACENT = ((0, 1), (1, 0), (9, 10), (10, 9), (18, 19), (19, 18))
+
+
+def default_pairs() -> tuple[tuple[int, int], ...]:
+    pairs = []
+    for i in GRID:
+        for j in GRID:
+            if i != j:
+                pairs.append((i, j))
+    for pair in ADJACENT:
+        pairs.append(pair)
+    return tuple(pairs)
+
+
+@dataclass(frozen=True)
+class TwoGold:
+    """MuSiQue 2-hop 의 정답 문단 2개를 나눠 hop1·hop2 를 각각 다른 위치에 둔다 (문서 20 = 정답 2 + 방해 18).
+
+    - 질문은 합친 버전(musique2hop, 19문서)과 같은 seed·같은 q_idx → 두 실험을 질문끼리 비교 가능.
+    - closed-book 은 프롬프트가 같으므로 musique2hop 의 uid 를 그대로 쓴다 (다시 호출하지 않음).
+    - oracle = 정답 문서 2개만, hop1 → hop2 순서.
+    """
+
+    n_docs: int = 20
+    pairs: tuple[tuple[int, int], ...] = field(default_factory=default_pairs)
+    seed: int = 0
+    plot_kind: ClassVar[str] = "pair_heatmap"
+
+    @property
+    def name(self) -> str:
+        return f"musique2hop_split_{self.n_docs}docs"
+
+    @property
+    def max_docs(self) -> int:
+        return 20
+
+    def build(self, limit: int) -> list[Instance]:
+        base = load_musique_split_at(self.n_docs, 0, 1, limit=limit, seed=self.seed)  # docs[0]=hop1, docs[1]=hop2
+        closedbook = []
+        oracle = []
+        for i in base:
+            q = i.condition["q_idx"]
+            closedbook.append(replace(i, uid=f"musique2hop/closedbook/{q}", docs=[],
+                                      condition={"n_docs": 0, "gold_pos": -1, "q_idx": q, "mode": "closedbook"}))
+            oracle.append(replace(i, uid=f"musique2hop_split/oracle/{q}", docs=i.docs[:2],
+                                  condition={"n_docs": 2, "gold_pos": 0, "gold_pos2": 1, "q_idx": q, "mode": "oracle"}))
+        sweep = []
+        for pos1, pos2 in self.pairs:
+            sweep.extend(load_musique_split_at(self.n_docs, pos1, pos2, limit=limit, seed=self.seed))
+        instances = closedbook + oracle + sweep
+        assert len({i.uid for i in instances}) == len(instances)
+        print(f"[{self.name}] closed-book {len(closedbook)} + oracle {len(oracle)} + 위치 쌍 {len(self.pairs)}개 {len(sweep)}"
+              f" = {len(instances)} / 모델")
+        return instances
+
+    def analyze(self, df: pd.DataFrame) -> pd.DataFrame:
+        """순서 효과: 같은 두 자리에서 hop1이 앞일 때 - hop2가 앞일 때 (질문끼리 짝지은 bootstrap)."""
+        return order_test(df)
+
+    def plot(self, df: pd.DataFrame, out_png: Path) -> None:
+        plot_pair_heatmap(df, pair_accuracy(df), out_png)
 
 
 # ── 모델 구현 ─────────────────────────────────────────────────────────
@@ -213,7 +289,18 @@ def load(runs: list[ModelRun], instances: list[Instance]) -> tuple[pd.DataFrame,
 
 
 def print_verdicts(verdicts: pd.DataFrame) -> None:
-    """UCurve.analyze (u_shape_test) 결과를 한 줄씩 판정으로."""
+    """Dataset.analyze 결과를 한 줄씩 판정으로. UCurve(u_shape_test) / TwoGold(order_test) 를 열 이름으로 구분."""
+    if "effect" in verdicts:
+        print("== 순서 효과  (hop1→hop2 배치 - hop2→hop1 배치, 같은 두 자리끼리, [95% CI])")
+        for r in verdicts.itertuples():
+            if r.lo > 0:
+                v = "hop1이 앞일 때 유리"
+            elif r.hi < 0:
+                v = "hop2가 앞일 때 유리"
+            else:
+                v = "순서 효과 없음"
+            print(f"  {r.model} (질문 {r.n_q}개, 자리 쌍 {r.n_pairs}개)  {r.effect:+.3f} [{r.lo:+.3f}, {r.hi:+.3f}]  ⇒ {v}")
+        return
     print("== 판정  (primacy = 처음 - 가운데, recency = 끝 - 가운데, [95% CI], 두 하한 > 0 이면 U자)")
     for r in verdicts.itertuples():
         v = "U자 재현" if r.u_shape else ("primacy만" if r.primacy_lo > 0 else "recency만" if r.recency_lo > 0 else "U자 아님")
@@ -223,7 +310,7 @@ def print_verdicts(verdicts: pd.DataFrame) -> None:
 
 
 def plot_path(dataset: Dataset, runs: list[ModelRun], instances: list[Instance]) -> Path:
-    """U자 그래프 파일 경로. 데이터셋·질문 수·모델이 이름에 다 들어가서 실행 조건이 다르면 덮어쓰지 않는다.
+    """그래프 파일 경로. 종류·데이터셋·질문 수·모델이 이름에 다 들어가서 실행 조건이 다르면 덮어쓰지 않는다.
 
     예: results/litm/plots/u_curve_musique2hop_19docs_q1250_hosted_vllm_meta-llama_Llama-2-13b-chat-hf.png
     질문 수는 요청한 수 (컨텍스트 초과로 빠진 질문은 그래프 제목이 아니라 완료 점검 출력에 나온다).
@@ -235,7 +322,7 @@ def plot_path(dataset: Dataset, runs: list[ModelRun], instances: list[Instance])
     for r in runs:
         model_names.append(results_path(r.model).stem)  # 결과 파일 이름과 같은 표기
     models = "+".join(model_names)
-    return RESULTS_DIR / "plots" / f"u_curve_{dataset.name}_q{len(q_ids)}_{models}.png"
+    return RESULTS_DIR / "plots" / f"{dataset.plot_kind}_{dataset.name}_q{len(q_ids)}_{models}.png"
 
 
 def analyze(dataset: Dataset, runs: list[ModelRun], instances: list[Instance]) -> bool:
@@ -247,7 +334,7 @@ def analyze(dataset: Dataset, runs: list[ModelRun], instances: list[Instance]) -
     with pd.option_context("display.width", 250, "display.max_columns", None, "display.max_rows", 100):
         print("\n== 조건별 정확도")
         print(accuracy_table(df).round(3))
-    plot_u_curve(df, accuracy_by_position(df), plot_path(dataset, runs, instances))
+    dataset.plot(df, plot_path(dataset, runs, instances))
 
     if not done:
         print("\n(다 끝난 모델이 없어 판정은 건너뜀)")

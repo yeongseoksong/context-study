@@ -8,6 +8,7 @@ from __future__ import annotations
 import gzip
 import json
 import random
+import re
 import subprocess
 from dataclasses import dataclass, field
 from typing import Any
@@ -94,55 +95,120 @@ def load_with_gold_at(n_docs: int, gold_pos: int, limit: int | None = None, seed
     return out
 
 
-def load_musique_with_gold_at(n_docs: int, gold_pos: int, limit: int | None = None, seed: int = 0) -> list[Instance]:
-    """MuSiQue 2-hop(data/musique/musique_2hop.jsonl)에서 합친 정답 문단을 gold_pos(0-indexed)에 둔 문항 목록.
+# ── MuSiQue 2-hop ────────────────────────────────────────────────────
+# musique_2hop.jsonl 의 정답 문단은 hop마다 있던 문단 2개를 이 형식으로 합친 것:
+#   title = "제목1 | 제목2",  text = "[Source 1: 제목1]\n본문1\n\n[Source 2: 제목2]\n본문2"
+MUSIQUE_SOURCE_HEADER = re.compile(r"\[Source (\d+): (.*?)\]\n")
 
-    load_with_gold_at 과 같은 규칙:
-    - 정답 문단 하나를 빼고, 나머지 방해 문단은 원본 순서 그대로 둔 채 gold_pos 자리에 끼워 넣는다.
-    - 같은 seed면 어느 위치에서든 같은 질문이 뽑힌다.
-    문서 수가 n_docs가 아닌 문항(원본부터 문단이 적은 것)은 위치 비교가 안 되므로 뺀다.
-    q_idx 는 musique_2hop.jsonl 의 줄 번호(0부터).
+
+def _pick_musique(n_paragraphs: int, limit: int | None, seed: int) -> list[tuple[int, dict[str, Any]]]:
+    """문단이 n_paragraphs개인 2-hop 문항만 골라 (줄 번호, 행) 목록으로. limit가 있으면 seed로 고정된 표본.
+
+    줄 번호가 q_idx 이므로, 합친 버전(19문단)과 나눈 버전이 같은 n_paragraphs·seed면 같은 질문이 뽑힌다.
     """
-    if not 0 <= gold_pos < n_docs:
-        raise ValueError(f"gold_pos must be in [0, {n_docs - 1}], got {gold_pos}")
-
-    # (줄 번호, 행) 중 문서 수가 n_docs 인 것만
     eligible: list[tuple[int, dict[str, Any]]] = []
     with MUSIQUE_2HOP_PATH.open(encoding="utf-8") as f:
         for line_no, line in enumerate(f):
             row = json.loads(line)
-            if len(row["paragraphs"]) == n_docs:
+            if len(row["paragraphs"]) == n_paragraphs:
                 eligible.append((line_no, row))
 
-    # limit가 있으면 seed로 고정된 무작위 표본 (load_with_gold_at 과 같은 방식)
-    picked = eligible
-    if limit is not None and limit < len(eligible):
-        picked_positions = sorted(random.Random(seed).sample(range(len(eligible)), limit))
-        picked = []
-        for k in picked_positions:
-            picked.append(eligible[k])
+    if limit is None or limit >= len(eligible):
+        return eligible
+    picked_positions = sorted(random.Random(seed).sample(range(len(eligible)), limit))  # load_with_gold_at 과 같은 방식
+    picked = []
+    for k in picked_positions:
+        picked.append(eligible[k])
+    return picked
 
+
+def _musique_gold_and_distractors(row: dict[str, Any]) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+    """(합친 정답 문단, 방해 문단 목록[원본 순서]). 문서 형식은 build_prompt 가 읽는 {title, text, isgold}."""
+    gold = None
+    distractors = []
+    for p in row["paragraphs"]:
+        doc = {"title": p["title"], "text": p["paragraph_text"], "isgold": p["is_supporting"]}
+        if p["is_supporting"]:
+            assert gold is None, f"{row['id']}: 정답 문단이 2개 이상"
+            gold = doc
+        else:
+            distractors.append(doc)
+    assert gold is not None, f"{row['id']}: 정답 문단 없음"
+    return gold, distractors
+
+
+def split_merged_gold(gold: dict[str, Any]) -> list[dict[str, Any]]:
+    """합친 정답 문단을 hop 순서대로 원래 문단들로 되돌린다. → [{title, text, isgold, hop(1부터)}, ...]
+
+    원본 MuSiQue 의 supporting 문단과 글자까지 같다는 것을 확인했다 (2417문항 전부).
+    """
+    headers = list(MUSIQUE_SOURCE_HEADER.finditer(gold["text"]))
+    assert headers and headers[0].start() == 0, f"[Source k: ...] 형식이 아님: {gold['title']}"
+    docs = []
+    for k, h in enumerate(headers):
+        end = len(gold["text"])
+        if k + 1 < len(headers):
+            end = headers[k + 1].start() - 2  # 다음 블록 앞의 "\n\n" 제외
+        assert int(h.group(1)) == k + 1
+        docs.append({"title": h.group(2), "text": gold["text"][h.end():end], "isgold": True, "hop": k + 1})
+    return docs
+
+
+def load_musique_with_gold_at(n_docs: int, gold_pos: int, limit: int | None = None, seed: int = 0) -> list[Instance]:
+    """MuSiQue 2-hop 에서 합친 정답 문단을 gold_pos(0-indexed)에 둔 문항 목록 (문서 n_docs = 19).
+
+    load_with_gold_at 과 같은 규칙: 정답 문단을 빼고 방해 문단은 원본 순서 그대로, gold_pos 자리에 끼워 넣는다.
+    같은 seed면 어느 위치에서든 같은 질문. 문단 수가 n_docs가 아닌 문항(원본부터 적은 것)은 뺀다.
+    q_idx 는 musique_2hop.jsonl 의 줄 번호(0부터).
+    """
+    if not 0 <= gold_pos < n_docs:
+        raise ValueError(f"gold_pos must be in [0, {n_docs - 1}], got {gold_pos}")
     out = []
-    for line_no, row in picked:
-        gold = None
-        distractors = []
-        for p in row["paragraphs"]:
-            doc = {"title": p["title"], "text": p["paragraph_text"], "isgold": p["is_supporting"]}
-            if p["is_supporting"]:
-                assert gold is None, f"{row['id']}: 정답 문단이 2개 이상"
-                gold = doc
-            else:
-                distractors.append(doc)
-        assert gold is not None, f"{row['id']}: 정답 문단 없음"
-
-        answers = [row["answer"]] + row["answer_aliases"]
+    for line_no, row in _pick_musique(n_docs, limit, seed):
+        gold, distractors = _musique_gold_and_distractors(row)
         out.append(
             Instance(
                 uid=f"musique2hop/n{n_docs}_g{gold_pos}/{line_no}",
                 question=row["question"],
-                answers=answers,
+                answers=[row["answer"]] + row["answer_aliases"],
                 docs=distractors[:gold_pos] + [gold] + distractors[gold_pos:],
                 condition={"n_docs": n_docs, "gold_pos": gold_pos, "q_idx": line_no},
+            )
+        )
+    return out
+
+
+def load_musique_split_at(n_docs: int, pos1: int, pos2: int, limit: int | None = None, seed: int = 0) -> list[Instance]:
+    """MuSiQue 2-hop 의 정답 문단 2개를 따로 두고, hop1 문단을 pos1, hop2 문단을 pos2(0-indexed)에 놓는다.
+
+    문서 n_docs = 20 (정답 2 + 방해 18). 합친 버전(19문서)과 텍스트가 같고 배치만 다르다.
+    방해 문단은 원본 순서 그대로 남은 자리를 채운다. 같은 seed면 합친 버전과 같은 질문(q_idx)이 뽑힌다.
+    condition: gold_pos = hop1 위치, gold_pos2 = hop2 위치.
+    """
+    if pos1 == pos2 or not (0 <= pos1 < n_docs and 0 <= pos2 < n_docs):
+        raise ValueError(f"need two different positions in [0, {n_docs - 1}], got {pos1}, {pos2}")
+    out = []
+    for line_no, row in _pick_musique(n_docs - 1, limit, seed):  # 합친 상태로 n_docs-1 문단 = 나누면 n_docs
+        gold, distractors = _musique_gold_and_distractors(row)
+        hops = split_merged_gold(gold)
+        assert len(hops) == 2, f"{row['id']}: 2-hop 인데 문단이 {len(hops)}개"
+
+        docs = []
+        remaining = list(distractors)
+        for slot in range(n_docs):
+            if slot == pos1:
+                docs.append(hops[0])
+            elif slot == pos2:
+                docs.append(hops[1])
+            else:
+                docs.append(remaining.pop(0))
+        out.append(
+            Instance(
+                uid=f"musique2hop_split/n{n_docs}_g{pos1}_{pos2}/{line_no}",
+                question=row["question"],
+                answers=[row["answer"]] + row["answer_aliases"],
+                docs=docs,
+                condition={"n_docs": n_docs, "gold_pos": pos1, "gold_pos2": pos2, "q_idx": line_no},
             )
         )
     return out

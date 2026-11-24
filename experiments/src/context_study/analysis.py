@@ -18,22 +18,34 @@ def ci95(p: float, n: int) -> float:
 
 def accuracy_by_position(df: pd.DataFrame) -> pd.DataFrame:
     """위치 sweep 문항만 모아 (모델, 문서 수, 정답 위치)별 정확도·문항 수·95% CI. 그래프용."""
-    g = df[df["cond_mode"].isna()].groupby(["model", "cond_n_docs", "cond_gold_pos"])["correct"]
+    df = _with_gold_pos2(df)
+    single = df["cond_mode"].isna() & df["cond_gold_pos2"].isna()  # 정답 문서 1개짜리 위치 sweep 만
+    g = df[single].groupby(["model", "cond_n_docs", "cond_gold_pos"])["correct"]
     out = g.agg(acc="mean", n="count").reset_index()
     out["ci95"] = [ci95(a, n) for a, n in zip(out["acc"], out["n"])]
     return out
 
 
+def _with_gold_pos2(df: pd.DataFrame) -> pd.DataFrame:
+    """정답 문서가 2개인 실험의 두 번째 위치 열(cond_gold_pos2). 없는 실험이면 비어 있는(NaN) 열을 붙인다."""
+    if "cond_gold_pos2" in df:
+        return df
+    return df.assign(cond_gold_pos2=np.nan)
+
+
 def accuracy_by_condition(df: pd.DataFrame) -> pd.DataFrame:
-    """조건마다 한 줄: closedbook, oracle, '20docs @ gold 1' ... (위치는 논문처럼 1-indexed)."""
+    """조건마다 한 줄: closedbook, oracle, '20docs @ gold 1', 정답 2개면 '20docs @ gold 1+5' (1-indexed)."""
+    df = _with_gold_pos2(df)
+    pos_label = (df["cond_gold_pos"].fillna(-1).astype(int) + 1).astype(str)
+    has_pos2 = df["cond_gold_pos2"].notna()
+    pos2_label = "+" + (df["cond_gold_pos2"].fillna(-1).astype(int) + 1).astype(str)
+    pos_label = pos_label.where(~has_pos2, pos_label + pos2_label)
     label = df["cond_mode"].where(
         df["cond_mode"].notna(),
-        df["cond_n_docs"].astype(int).astype(str) + "docs @ gold " + (df["cond_gold_pos"].astype(int) + 1).astype(str),
+        df["cond_n_docs"].astype(int).astype(str) + "docs @ gold " + pos_label,
     )
-    # n_docs, gold_pos로 정렬해서 closedbook → oracle → 위치 1, 2, ... 순서가 되게 한다
-    keys = ["model", "cond_n_docs", "cond_gold_pos", "condition"]
+    keys = ["model", "condition"]
     out = df.assign(condition=label).groupby(keys)["correct"].agg(acc="mean", n="count").reset_index()
-    out = out.drop(columns=["cond_n_docs", "cond_gold_pos"])
     out["ci95"] = [ci95(a, n) for a, n in zip(out["acc"], out["n"])]
     return out
 
@@ -42,13 +54,16 @@ def accuracy_table(df: pd.DataFrame) -> pd.DataFrame:
     """조건(행) × 모델(열) 정확도 표. 행 순서: closedbook, oracle, 문서 수·위치 오름차순 (gold 1, 2, ...)."""
     acc = accuracy_by_condition(df)
 
-    def order(label: str) -> tuple[int, int]:
+    def order(label: str) -> tuple[int, ...]:
         if label == "closedbook":
-            return (-2, 0)
+            return (-2,)
         if label == "oracle":
-            return (-1, 0)
-        n, pos = label.split("docs @ gold ")
-        return (int(n), int(pos))
+            return (-1,)
+        n, positions = label.split("docs @ gold ")  # positions: "5" 또는 "1+5"
+        key = [int(n)]
+        for pos in positions.split("+"):
+            key.append(int(pos))
+        return tuple(key)
 
     rows = sorted(acc["condition"].unique(), key=order)
     return acc.pivot(index="condition", columns="model", values="acc").reindex(rows)
@@ -57,11 +72,13 @@ def accuracy_table(df: pd.DataFrame) -> pd.DataFrame:
 def accuracy_summary_rows(df: pd.DataFrame) -> list[dict]:
     """(모델, 모드, 문서 수, 위치)별 정확도를 요약 JSON 행 형식으로. report.export_summary 가 쓴다.
 
-    행: {dataset, model, mode: "closedbook"|"oracle"|"sweep", n_docs, gold_pos (1-indexed, 기준선은 None), acc, n, ci95}
+    행: {dataset, model, mode: "closedbook"|"oracle"|"sweep", n_docs, gold_pos (1-indexed, 기준선은 None),
+         gold_pos2 (정답 문서가 2개인 실험의 두 번째 위치, 아니면 None), acc, n, ci95}
     dataset 은 uid 접두사 (litm = 논문 NQ, musique2hop = MuSiQue 2-hop). 같은 모델 파일에 섞여 있으므로 이걸로 나눈다.
     """
+    df = _with_gold_pos2(df)
     df = df.assign(dataset=df["uid"].str.split("/").str[0])  # "musique2hop/oracle/3" → "musique2hop"
-    keys = ["dataset", "model", "cond_mode", "cond_n_docs", "cond_gold_pos"]
+    keys = ["dataset", "model", "cond_mode", "cond_n_docs", "cond_gold_pos", "cond_gold_pos2"]
     g = df.groupby(keys, dropna=False)["correct"].agg(acc="mean", n="count").reset_index()
     return [
         {
@@ -70,6 +87,7 @@ def accuracy_summary_rows(df: pd.DataFrame) -> list[dict]:
             "mode": r.cond_mode if isinstance(r.cond_mode, str) else "sweep",
             "n_docs": int(r.cond_n_docs),
             "gold_pos": None if isinstance(r.cond_mode, str) else int(r.cond_gold_pos) + 1,
+            "gold_pos2": None if isinstance(r.cond_mode, str) or pd.isna(r.cond_gold_pos2) else int(r.cond_gold_pos2) + 1,
             "acc": round(float(r.acc), 4),
             "n": int(r.n),
             "ci95": round(ci95(r.acc, r.n), 4),
@@ -116,4 +134,48 @@ def u_shape_test(df: pd.DataFrame, n_docs: int, n_boot: int = 2000, seed: int = 
             "recency": (l - m).mean(), "recency_lo": r_lo, "recency_hi": r_hi,
             "u_shape": p_lo > 0 and r_lo > 0,
         })
+    return pd.DataFrame(rows)
+
+
+# ── 정답 문서 2개 (MuSiQue 2-hop 을 나눈 실험) ─────────────────────────
+def pair_accuracy(df: pd.DataFrame) -> pd.DataFrame:
+    """정답 문서 2개 실험: (모델, hop1 위치, hop2 위치)별 정확도·문항 수·95% CI. 위치는 0-indexed 그대로.
+
+    열: model, cond_gold_pos(hop1), cond_gold_pos2(hop2), acc, n, ci95, order("hop1→hop2"/"hop2→hop1"), distance
+    """
+    df = _with_gold_pos2(df)
+    pairs = df[df["cond_mode"].isna() & df["cond_gold_pos2"].notna()]
+    g = pairs.groupby(["model", "cond_gold_pos", "cond_gold_pos2"])["correct"]
+    out = g.agg(acc="mean", n="count").reset_index()
+    out["ci95"] = [ci95(a, n) for a, n in zip(out["acc"], out["n"])]
+    hop1_first = out["cond_gold_pos"] < out["cond_gold_pos2"]
+    out["order"] = np.where(hop1_first, "hop1→hop2", "hop2→hop1")
+    out["distance"] = (out["cond_gold_pos"] - out["cond_gold_pos2"]).abs().astype(int)
+    return out
+
+
+def order_test(df: pd.DataFrame, n_boot: int = 2000, seed: int = 0) -> pd.DataFrame:
+    """정답 문서 2개가 같은 두 자리에 있을 때, hop1이 앞(hop1→hop2)인 쪽이 더 잘 맞히는가? 모델마다 한 줄.
+
+    - 같은 자리 쌍 {i, j} 의 두 순서 (i, j) 와 (j, i) 를 같은 질문끼리 짝지어 차이를 본다 (u_shape_test 처럼 paired).
+    - effect = acc(hop1→hop2) - acc(hop2→hop1), 실험한 모든 자리 쌍 평균. 95% CI 는 질문 bootstrap.
+    - 양수면 '읽는 순서대로 놓였을 때' 유리하다는 뜻.
+    """
+    df = _with_gold_pos2(df)
+    pairs = df[df["cond_mode"].isna() & df["cond_gold_pos2"].notna()]
+    rng = np.random.default_rng(seed)
+    rows = []
+    for model, g in pairs.groupby("model"):
+        wide = g.pivot_table(index="cond_q_idx", columns=["cond_gold_pos", "cond_gold_pos2"], values="correct")
+        diffs = []
+        for (i, j) in wide.columns:
+            if i < j and (j, i) in wide.columns:
+                diffs.append(wide[(i, j)] - wide[(j, i)])  # 질문별 차이 (Series)
+        if not diffs:
+            continue
+        per_q = pd.concat(diffs, axis=1).dropna().mean(axis=1).to_numpy()  # 질문마다 자리 쌍 평균
+        boot = rng.integers(0, len(per_q), (n_boot, len(per_q)))
+        lo, hi = np.percentile(per_q[boot].mean(axis=1), [2.5, 97.5])
+        rows.append({"model": model, "n_q": len(per_q), "n_pairs": len(diffs),
+                     "effect": float(per_q.mean()), "lo": float(lo), "hi": float(hi)})
     return pd.DataFrame(rows)

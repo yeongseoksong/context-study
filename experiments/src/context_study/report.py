@@ -44,6 +44,41 @@ def plot_u_curve(df: pd.DataFrame, summary: pd.DataFrame, out_png: Path | None =
     return fig
 
 
+def plot_pair_heatmap(df: pd.DataFrame, pairs: pd.DataFrame, out_png: Path | None = None) -> plt.Figure:
+    """정답 문서 2개 실험: hop1 위치(행) × hop2 위치(열) 정확도 히트맵. 모델마다 패널 하나.
+
+    칸 숫자 = 정확도, 제목에 closed-book / oracle 기준선. 위치는 1-indexed (논문처럼).
+    df 는 store.load_results() 결과, pairs 는 analysis.pair_accuracy(df) 결과.
+    """
+    refs = df[df["cond_mode"].notna()].groupby(["model", "cond_mode"])["correct"].mean()
+    models = sorted(pairs["model"].unique())
+    fig, axes = plt.subplots(1, len(models), figsize=(6 * len(models), 5), squeeze=False)
+    for ax, model in zip(axes[0], models):
+        sub = pairs[pairs["model"] == model]
+        grid = sub.pivot(index="cond_gold_pos", columns="cond_gold_pos2", values="acc")
+        image = ax.imshow(grid.to_numpy(), cmap="viridis", vmin=0, vmax=1)
+        ax.set_xticks(range(len(grid.columns)), [str(int(c) + 1) for c in grid.columns])
+        ax.set_yticks(range(len(grid.index)), [str(int(r) + 1) for r in grid.index])
+        for y in range(len(grid.index)):
+            for x in range(len(grid.columns)):
+                value = grid.iat[y, x]
+                if pd.notna(value):
+                    ax.text(x, y, f"{value:.2f}", ha="center", va="center", fontsize=7,
+                            color="black" if value > 0.6 else "white")
+        cb = refs.get((model, "closedbook"), float("nan"))
+        oracle = refs.get((model, "oracle"), float("nan"))
+        ax.set_title(f"{model}\nclosed-book {cb:.2f} | oracle(2 docs) {oracle:.2f}", fontsize=8)
+        ax.set_xlabel("Position of hop-2 document (1-indexed)")
+        ax.set_ylabel("Position of hop-1 document (1-indexed)")
+        fig.colorbar(image, ax=ax, label="Accuracy (best subspan EM)")
+    fig.tight_layout()
+    if out_png is not None:
+        out_png.parent.mkdir(parents=True, exist_ok=True)
+        fig.savefig(out_png, dpi=150)
+        print(f"plot -> {out_png}")
+    return fig
+
+
 def export_summary(out_path: Path = SUMMARY_PATH) -> Path:
     """results/litm/*.jsonl 전체를 작은 요약 JSON 하나로 만든다 (리뷰 웹페이지가 읽는 파일).
 
