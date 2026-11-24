@@ -1,25 +1,223 @@
 {
   "experiment": "lost-in-the-middle",
   "metric": "best_subspan_em",
-  "generated_at": "2026-11-23T14:00:12+00:00",
+  "generated_at": "2026-11-24T08:38:38+00:00",
   "rows": [
+    {
+      "model": "hosted_vllm/meta-llama/Llama-2-13b-chat-hf",
+      "mode": "closedbook",
+      "n_docs": 0,
+      "gold_pos": null,
+      "acc": 0.3,
+      "n": 100,
+      "ci95": 0.0898
+    },
+    {
+      "model": "hosted_vllm/meta-llama/Llama-2-13b-chat-hf",
+      "mode": "oracle",
+      "n_docs": 1,
+      "gold_pos": null,
+      "acc": 0.88,
+      "n": 100,
+      "ci95": 0.0637
+    },
+    {
+      "model": "hosted_vllm/meta-llama/Llama-2-13b-chat-hf",
+      "mode": "sweep",
+      "n_docs": 20,
+      "gold_pos": 1,
+      "acc": 0.6429,
+      "n": 98,
+      "ci95": 0.0949
+    },
+    {
+      "model": "hosted_vllm/meta-llama/Llama-2-13b-chat-hf",
+      "mode": "sweep",
+      "n_docs": 20,
+      "gold_pos": 2,
+      "acc": 0.5816,
+      "n": 98,
+      "ci95": 0.0977
+    },
+    {
+      "model": "hosted_vllm/meta-llama/Llama-2-13b-chat-hf",
+      "mode": "sweep",
+      "n_docs": 20,
+      "gold_pos": 3,
+      "acc": 0.5918,
+      "n": 98,
+      "ci95": 0.0973
+    },
+    {
+      "model": "hosted_vllm/meta-llama/Llama-2-13b-chat-hf",
+      "mode": "sweep",
+      "n_docs": 20,
+      "gold_pos": 4,
+      "acc": 0.551,
+      "n": 98,
+      "ci95": 0.0985
+    },
+    {
+      "model": "hosted_vllm/meta-llama/Llama-2-13b-chat-hf",
+      "mode": "sweep",
+      "n_docs": 20,
+      "gold_pos": 5,
+      "acc": 0.5918,
+      "n": 98,
+      "ci95": 0.0973
+    },
+    {
+      "model": "hosted_vllm/meta-llama/Llama-2-13b-chat-hf",
+      "mode": "sweep",
+      "n_docs": 20,
+      "gold_pos": 6,
+      "acc": 0.5918,
+      "n": 98,
+      "ci95": 0.0973
+    },
+    {
+      "model": "hosted_vllm/meta-llama/Llama-2-13b-chat-hf",
+      "mode": "sweep",
+      "n_docs": 20,
+      "gold_pos": 7,
+      "acc": 0.5918,
+      "n": 98,
+      "ci95": 0.0973
+    },
+    {
+      "model": "hosted_vllm/meta-llama/Llama-2-13b-chat-hf",
+      "mode": "sweep",
+      "n_docs": 20,
+      "gold_pos": 8,
+      "acc": 0.602,
+      "n": 98,
+      "ci95": 0.0969
+    },
+    {
+      "model": "hosted_vllm/meta-llama/Llama-2-13b-chat-hf",
+      "mode": "sweep",
+      "n_docs": 20,
+      "gold_pos": 9,
+      "acc": 0.6122,
+      "n": 98,
+      "ci95": 0.0965
+    },
+    {
+      "model": "hosted_vllm/meta-llama/Llama-2-13b-chat-hf",
+      "mode": "sweep",
+      "n_docs": 20,
+      "gold_pos": 10,
+      "acc": 0.5918,
+      "n": 98,
+      "ci95": 0.0973
+    },
+    {
+      "model": "hosted_vllm/meta-llama/Llama-2-13b-chat-hf",
+      "mode": "sweep",
+      "n_docs": 20,
+      "gold_pos": 11,
+      "acc": 0.551,
+      "n": 98,
+      "ci95": 0.0985
+    },
+    {
+      "model": "hosted_vllm/meta-llama/Llama-2-13b-chat-hf",
+      "mode": "sweep",
+      "n_docs": 20,
+      "gold_pos": 12,
+      "acc": 0.5918,
+      "n": 98,
+      "ci95": 0.0973
+    },
+    {
+      "model": "hosted_vllm/meta-llama/Llama-2-13b-chat-hf",
+      "mode": "sweep",
+      "n_docs": 20,
+      "gold_pos": 13,
+      "acc": 0.6122,
+      "n": 98,
+      "ci95": 0.0965
+    },
+    {
+      "model": "hosted_vllm/meta-llama/Llama-2-13b-chat-hf",
+      "mode": "sweep",
+      "n_docs": 20,
+      "gold_pos": 14,
+      "acc": 0.6224,
+      "n": 98,
+      "ci95": 0.096
+    },
+    {
+      "model": "hosted_vllm/meta-llama/Llama-2-13b-chat-hf",
+      "mode": "sweep",
+      "n_docs": 20,
+      "gold_pos": 15,
+      "acc": 0.6224,
+      "n": 98,
+      "ci95": 0.096
+    },
+    {
+      "model": "hosted_vllm/meta-llama/Llama-2-13b-chat-hf",
+      "mode": "sweep",
+      "n_docs": 20,
+      "gold_pos": 16,
+      "acc": 0.602,
+      "n": 98,
+      "ci95": 0.0969
+    },
+    {
+      "model": "hosted_vllm/meta-llama/Llama-2-13b-chat-hf",
+      "mode": "sweep",
+      "n_docs": 20,
+      "gold_pos": 17,
+      "acc": 0.6122,
+      "n": 98,
+      "ci95": 0.0965
+    },
+    {
+      "model": "hosted_vllm/meta-llama/Llama-2-13b-chat-hf",
+      "mode": "sweep",
+      "n_docs": 20,
+      "gold_pos": 18,
+      "acc": 0.5918,
+      "n": 98,
+      "ci95": 0.0973
+    },
+    {
+      "model": "hosted_vllm/meta-llama/Llama-2-13b-chat-hf",
+      "mode": "sweep",
+      "n_docs": 20,
+      "gold_pos": 19,
+      "acc": 0.6224,
+      "n": 98,
+      "ci95": 0.096
+    },
+    {
+      "model": "hosted_vllm/meta-llama/Llama-2-13b-chat-hf",
+      "mode": "sweep",
+      "n_docs": 20,
+      "gold_pos": 20,
+      "acc": 0.6633,
+      "n": 98,
+      "ci95": 0.0936
+    },
     {
       "model": "ollama_chat/gemma2:9b",
       "mode": "closedbook",
       "n_docs": 0,
       "gold_pos": null,
-      "acc": 0.41,
-      "n": 100,
-      "ci95": 0.0964
+      "acc": 0.4248,
+      "n": 864,
+      "ci95": 0.033
     },
     {
       "model": "ollama_chat/gemma2:9b",
       "mode": "oracle",
       "n_docs": 1,
       "gold_pos": null,
-      "acc": 0.89,
-      "n": 100,
-      "ci95": 0.0613
+      "acc": 0.8696,
+      "n": 414,
+      "ci95": 0.0324
     },
     {
       "model": "ollama_chat/gemma2:9b",
@@ -44,18 +242,18 @@
       "mode": "sweep",
       "n_docs": 20,
       "gold_pos": 3,
-      "acc": 0.62,
-      "n": 100,
-      "ci95": 0.0951
+      "acc": 0.6375,
+      "n": 400,
+      "ci95": 0.0471
     },
     {
       "model": "ollama_chat/gemma2:9b",
       "mode": "sweep",
       "n_docs": 20,
       "gold_pos": 4,
-      "acc": 0.66,
-      "n": 100,
-      "ci95": 0.0928
+      "acc": 0.627,
+      "n": 949,
+      "ci95": 0.0308
     },
     {
       "model": "ollama_chat/gemma2:9b",
@@ -89,9 +287,9 @@
       "mode": "sweep",
       "n_docs": 20,
       "gold_pos": 8,
-      "acc": 0.62,
-      "n": 100,
-      "ci95": 0.0951
+      "acc": 0.6389,
+      "n": 1249,
+      "ci95": 0.0266
     },
     {
       "model": "ollama_chat/gemma2:9b",
@@ -125,9 +323,9 @@
       "mode": "sweep",
       "n_docs": 20,
       "gold_pos": 12,
-      "acc": 0.62,
-      "n": 100,
-      "ci95": 0.0951
+      "acc": 0.6536,
+      "n": 1250,
+      "ci95": 0.0264
     },
     {
       "model": "ollama_chat/gemma2:9b",
@@ -161,18 +359,18 @@
       "mode": "sweep",
       "n_docs": 20,
       "gold_pos": 16,
-      "acc": 0.61,
-      "n": 100,
-      "ci95": 0.0956
+      "acc": 0.6729,
+      "n": 908,
+      "ci95": 0.0305
     },
     {
       "model": "ollama_chat/gemma2:9b",
       "mode": "sweep",
       "n_docs": 20,
       "gold_pos": 17,
-      "acc": 0.65,
-      "n": 100,
-      "ci95": 0.0935
+      "acc": 0.6644,
+      "n": 441,
+      "ci95": 0.0441
     },
     {
       "model": "ollama_chat/gemma2:9b",
@@ -197,27 +395,27 @@
       "mode": "sweep",
       "n_docs": 20,
       "gold_pos": 20,
-      "acc": 0.7,
-      "n": 100,
-      "ci95": 0.0898
+      "acc": 0.7523,
+      "n": 444,
+      "ci95": 0.0402
     },
     {
       "model": "ollama_chat/llama3.1:8b",
       "mode": "closedbook",
       "n_docs": 0,
       "gold_pos": null,
-      "acc": 0.51,
-      "n": 100,
-      "ci95": 0.098
+      "acc": 0.4908,
+      "n": 978,
+      "ci95": 0.0313
     },
     {
       "model": "ollama_chat/llama3.1:8b",
       "mode": "oracle",
       "n_docs": 1,
       "gold_pos": null,
-      "acc": 0.93,
-      "n": 100,
-      "ci95": 0.05
+      "acc": 0.9158,
+      "n": 1460,
+      "ci95": 0.0142
     },
     {
       "model": "ollama_chat/llama3.1:8b",
@@ -242,18 +440,18 @@
       "mode": "sweep",
       "n_docs": 20,
       "gold_pos": 3,
-      "acc": 0.64,
-      "n": 100,
-      "ci95": 0.0941
+      "acc": 0.6732,
+      "n": 563,
+      "ci95": 0.0387
     },
     {
       "model": "ollama_chat/llama3.1:8b",
       "mode": "sweep",
       "n_docs": 20,
       "gold_pos": 4,
-      "acc": 0.66,
-      "n": 100,
-      "ci95": 0.0928
+      "acc": 0.7049,
+      "n": 1779,
+      "ci95": 0.0212
     },
     {
       "model": "ollama_chat/llama3.1:8b",
@@ -278,27 +476,27 @@
       "mode": "sweep",
       "n_docs": 20,
       "gold_pos": 7,
-      "acc": 0.64,
-      "n": 100,
-      "ci95": 0.0941
+      "acc": 0.6749,
+      "n": 243,
+      "ci95": 0.0589
     },
     {
       "model": "ollama_chat/llama3.1:8b",
       "mode": "sweep",
       "n_docs": 20,
       "gold_pos": 8,
-      "acc": 0.61,
-      "n": 100,
-      "ci95": 0.0956
+      "acc": 0.679,
+      "n": 2000,
+      "ci95": 0.0205
     },
     {
       "model": "ollama_chat/llama3.1:8b",
       "mode": "sweep",
       "n_docs": 20,
       "gold_pos": 9,
-      "acc": 0.61,
-      "n": 100,
-      "ci95": 0.0956
+      "acc": 0.6015,
+      "n": 271,
+      "ci95": 0.0583
     },
     {
       "model": "ollama_chat/llama3.1:8b",
@@ -323,18 +521,18 @@
       "mode": "sweep",
       "n_docs": 20,
       "gold_pos": 12,
-      "acc": 0.66,
-      "n": 100,
-      "ci95": 0.0928
+      "acc": 0.6796,
+      "n": 1823,
+      "ci95": 0.0214
     },
     {
       "model": "ollama_chat/llama3.1:8b",
       "mode": "sweep",
       "n_docs": 20,
       "gold_pos": 13,
-      "acc": 0.65,
-      "n": 100,
-      "ci95": 0.0935
+      "acc": 0.6565,
+      "n": 591,
+      "ci95": 0.0383
     },
     {
       "model": "ollama_chat/llama3.1:8b",
@@ -359,18 +557,18 @@
       "mode": "sweep",
       "n_docs": 20,
       "gold_pos": 16,
-      "acc": 0.62,
-      "n": 100,
-      "ci95": 0.0951
+      "acc": 0.6702,
+      "n": 1431,
+      "ci95": 0.0244
     },
     {
       "model": "ollama_chat/llama3.1:8b",
       "mode": "sweep",
       "n_docs": 20,
       "gold_pos": 17,
-      "acc": 0.62,
-      "n": 100,
-      "ci95": 0.0951
+      "acc": 0.6643,
+      "n": 983,
+      "ci95": 0.0295
     },
     {
       "model": "ollama_chat/llama3.1:8b",
@@ -395,18 +593,18 @@
       "mode": "sweep",
       "n_docs": 20,
       "gold_pos": 20,
-      "acc": 0.6,
-      "n": 100,
-      "ci95": 0.096
+      "acc": 0.6544,
+      "n": 1111,
+      "ci95": 0.028
     },
     {
       "model": "ollama_chat/qwen3:8b",
       "mode": "closedbook",
       "n_docs": 0,
       "gold_pos": null,
-      "acc": 0.31,
-      "n": 100,
-      "ci95": 0.0906
+      "acc": 0.3338,
+      "n": 752,
+      "ci95": 0.0337
     },
     {
       "model": "ollama_chat/qwen3:8b",
@@ -431,18 +629,18 @@
       "mode": "sweep",
       "n_docs": 20,
       "gold_pos": 2,
-      "acc": 0.63,
-      "n": 100,
-      "ci95": 0.0946
+      "acc": 0.6614,
+      "n": 759,
+      "ci95": 0.0337
     },
     {
       "model": "ollama_chat/qwen3:8b",
       "mode": "sweep",
       "n_docs": 20,
       "gold_pos": 3,
-      "acc": 0.66,
-      "n": 100,
-      "ci95": 0.0928
+      "acc": 0.7045,
+      "n": 1215,
+      "ci95": 0.0257
     },
     {
       "model": "ollama_chat/qwen3:8b",
@@ -467,18 +665,18 @@
       "mode": "sweep",
       "n_docs": 20,
       "gold_pos": 6,
-      "acc": 0.63,
-      "n": 100,
-      "ci95": 0.0946
+      "acc": 0.6906,
+      "n": 223,
+      "ci95": 0.0607
     },
     {
       "model": "ollama_chat/qwen3:8b",
       "mode": "sweep",
       "n_docs": 20,
       "gold_pos": 7,
-      "acc": 0.62,
-      "n": 100,
-      "ci95": 0.0951
+      "acc": 0.6742,
+      "n": 1679,
+      "ci95": 0.0224
     },
     {
       "model": "ollama_chat/qwen3:8b",
@@ -512,18 +710,18 @@
       "mode": "sweep",
       "n_docs": 20,
       "gold_pos": 11,
-      "acc": 0.64,
-      "n": 100,
-      "ci95": 0.0941
+      "acc": 0.6534,
+      "n": 1659,
+      "ci95": 0.0229
     },
     {
       "model": "ollama_chat/qwen3:8b",
       "mode": "sweep",
       "n_docs": 20,
       "gold_pos": 12,
-      "acc": 0.66,
-      "n": 100,
-      "ci95": 0.0928
+      "acc": 0.6337,
+      "n": 243,
+      "ci95": 0.0606
     },
     {
       "model": "ollama_chat/qwen3:8b",
@@ -548,18 +746,18 @@
       "mode": "sweep",
       "n_docs": 20,
       "gold_pos": 15,
-      "acc": 0.62,
-      "n": 100,
-      "ci95": 0.0951
+      "acc": 0.6469,
+      "n": 1195,
+      "ci95": 0.0271
     },
     {
       "model": "ollama_chat/qwen3:8b",
       "mode": "sweep",
       "n_docs": 20,
       "gold_pos": 16,
-      "acc": 0.59,
-      "n": 100,
-      "ci95": 0.0964
+      "acc": 0.6431,
+      "n": 779,
+      "ci95": 0.0336
     },
     {
       "model": "ollama_chat/qwen3:8b",
@@ -584,18 +782,18 @@
       "mode": "sweep",
       "n_docs": 20,
       "gold_pos": 19,
-      "acc": 0.62,
-      "n": 100,
-      "ci95": 0.0951
+      "acc": 0.6443,
+      "n": 731,
+      "ci95": 0.0347
     },
     {
       "model": "ollama_chat/qwen3:8b",
       "mode": "sweep",
       "n_docs": 20,
       "gold_pos": 20,
-      "acc": 0.66,
-      "n": 100,
-      "ci95": 0.0928
+      "acc": 0.6693,
+      "n": 1243,
+      "ci95": 0.0262
     }
   ]
 }
