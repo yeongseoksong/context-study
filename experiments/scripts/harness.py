@@ -16,6 +16,7 @@ import json
 import os
 import urllib.request
 from dataclasses import dataclass, replace
+from pathlib import Path
 from typing import Callable, Protocol
 
 import pandas as pd
@@ -36,7 +37,7 @@ OVERFLOW = ("maximum context length", "ContextWindowExceeded")
 
 # ── 인터페이스 ────────────────────────────────────────────────────────
 class Dataset(Protocol):
-    name: str      # 결과 그래프 이름 등에 쓰임 (u_curve_<name>.png)
+    name: str      # 결과 그래프 파일 이름에 쓰임 (plot_path 참고)
     max_docs: int  # 가장 긴 조건의 문서 수 → check_setup(long_docs=...)
 
     def build(self, limit: int) -> list[Instance]:
@@ -84,7 +85,7 @@ class UCurve:
     @property
     def name(self) -> str:
         if self.source == "litm":
-            return f"{self.n_docs}docs"  # 기존 그래프 파일명(u_curve_20docs.png) 유지
+            return f"{self.n_docs}docs"  # NQ 는 기존 이름 그대로 (예: 20docs)
         return f"{self.source}_{self.n_docs}docs"
 
     @property
@@ -221,6 +222,22 @@ def print_verdicts(verdicts: pd.DataFrame) -> None:
               f" recency {r.recency:+.2f} [{r.recency_lo:+.2f}, {r.recency_hi:+.2f}]  ⇒ {v}")
 
 
+def plot_path(dataset: Dataset, runs: list[ModelRun], instances: list[Instance]) -> Path:
+    """U자 그래프 파일 경로. 데이터셋·질문 수·모델이 이름에 다 들어가서 실행 조건이 다르면 덮어쓰지 않는다.
+
+    예: results/litm/plots/u_curve_musique2hop_19docs_q1250_hosted_vllm_meta-llama_Llama-2-13b-chat-hf.png
+    질문 수는 요청한 수 (컨텍스트 초과로 빠진 질문은 그래프 제목이 아니라 완료 점검 출력에 나온다).
+    """
+    q_ids = set()
+    for inst in instances:
+        q_ids.add(inst.condition["q_idx"])
+    model_names = []
+    for r in runs:
+        model_names.append(results_path(r.model).stem)  # 결과 파일 이름과 같은 표기
+    models = "+".join(model_names)
+    return RESULTS_DIR / "plots" / f"u_curve_{dataset.name}_q{len(q_ids)}_{models}.png"
+
+
 def analyze(dataset: Dataset, runs: list[ModelRun], instances: list[Instance]) -> bool:
     """완료 점검 → 조건별 정확도 → 그래프 → 판정(다 끝난 모델만) → 요약 JSON. 모두 끝났으면 True."""
     df, done = load(runs, instances)
@@ -230,7 +247,7 @@ def analyze(dataset: Dataset, runs: list[ModelRun], instances: list[Instance]) -
     with pd.option_context("display.width", 250, "display.max_columns", None, "display.max_rows", 100):
         print("\n== 조건별 정확도")
         print(accuracy_table(df).round(3))
-    plot_u_curve(df, accuracy_by_position(df), RESULTS_DIR / f"u_curve_{dataset.name}.png")
+    plot_u_curve(df, accuracy_by_position(df), plot_path(dataset, runs, instances))
 
     if not done:
         print("\n(다 끝난 모델이 없어 판정은 건너뜀)")

@@ -38,6 +38,7 @@ def plot_u_curve(df: pd.DataFrame, summary: pd.DataFrame, out_png: Path | None =
     axes[0][-1].legend(fontsize=8, title="dashed=oracle, dotted=closed-book", title_fontsize=7)
     fig.tight_layout()
     if out_png is not None:
+        out_png.parent.mkdir(parents=True, exist_ok=True)
         fig.savefig(out_png, dpi=150)
         print(f"plot -> {out_png}")
     return fig
