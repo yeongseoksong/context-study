@@ -1,5 +1,0 @@
-{#- meta-llama/Llama-2-13b-chat-hf tokenizer_config.json 의 chat_template 그대로.
-    결과: "<s>[INST] <<SYS>>\n{system}\n<</SYS>>\n\n{user} [/INST]"
-    = 논문 저장소 scripts/get_qa_responses_from_llama_2.py 의 format_chat_prompt() 형식.
-    NousResearch 미러엔 chat_template 이 없어서 vLLM(transformers>=4.44)이 400을 냄 → 항상 이 파일을 지정. -#}
-{% if messages[0]['role'] == 'system' %}{% set loop_messages = messages[1:] %}{% set system_message = messages[0]['content'] %}{% else %}{% set loop_messages = messages %}{% set system_message = false %}{% endif %}{% for message in loop_messages %}{% if (message['role'] == 'user') != (loop.index0 % 2 == 0) %}{{ raise_exception('Conversation roles must alternate user/assistant/user/assistant/...') }}{% endif %}{% if loop.index0 == 0 and system_message != false %}{% set content = '<<SYS>>\n' + system_message + '\n<</SYS>>\n\n' + message['content'] %}{% else %}{% set content = message['content'] %}{% endif %}{% if message['role'] == 'user' %}{{ bos_token + '[INST] ' + content.strip() + ' [/INST]' }}{% elif message['role'] == 'assistant' %}{{ ' '  + content.strip() + ' ' + eos_token }}{% endif %}{% endfor %}
