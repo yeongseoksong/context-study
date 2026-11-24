@@ -18,10 +18,6 @@ import urllib.request
 from dataclasses import dataclass, replace
 from typing import Protocol
 
-import matplotlib
-
-matplotlib.use("Agg")  # 화면 없이 그래프를 파일로만 저장
-
 import pandas as pd
 from dotenv import load_dotenv
 
@@ -170,15 +166,15 @@ async def run(dataset: Dataset, runs: list[ModelRun], instances: list[Instance])
     print("\n" * len(runs))
 
 
-def analyze(dataset: Dataset, runs: list[ModelRun], instances: list[Instance]) -> bool:
-    """완료 점검 → 조건별 정확도 → 그래프 → 판정(다 끝난 모델만) → 요약 JSON. 모두 끝났으면 True.
+def load(runs: list[ModelRun], instances: list[Instance]) -> tuple[pd.DataFrame, list[str]]:
+    """결과를 읽어 이 실험의 문항만 남기고, 완료 점검을 출력한다. → (df, 다 끝난 모델 목록)
 
     컨텍스트 초과로 거절된 질문은 그 모델에서 모든 조건을 제외 (논문의 Llama-2 처리와 같음: 4096 초과 skip).
     """
     paths = [results_path(r.model) for r in runs if results_path(r.model).exists()]
     if not paths:
         print("결과 파일 없음:", [results_path(r.model).name for r in runs])
-        return False
+        return pd.DataFrame(), []
     want = {i.uid for i in instances}
     q_of = {i.uid: i.condition["q_idx"] for i in instances}
     df = load_results(paths)
@@ -198,7 +194,24 @@ def analyze(dataset: Dataset, runs: list[ModelRun], instances: list[Instance]) -
             over_q = {q_of[u] for u in over}
             print(f"    → 질문 {len(over_q)}개를 이 모델의 모든 조건에서 제외")
             drop |= (df["model"] == r.model) & df["cond_q_idx"].isin(over_q)
-    df = df[~drop]
+    return df[~drop], done
+
+
+def print_verdicts(verdicts: pd.DataFrame) -> None:
+    """UCurve.analyze (u_shape_test) 결과를 한 줄씩 판정으로."""
+    print("== 판정  (primacy = 처음 - 가운데, recency = 끝 - 가운데, [95% CI], 두 하한 > 0 이면 U자)")
+    for r in verdicts.itertuples():
+        v = "U자 재현" if r.u_shape else ("primacy만" if r.primacy_lo > 0 else "recency만" if r.recency_lo > 0 else "U자 아님")
+        print(f"  {r.model} (질문 {r.n_q}개)  처음 {r.acc_first:.2f} | 가운데({r.middle}) {r.acc_middle:.2f} | 끝 {r.acc_last:.2f}"
+              f"  → primacy {r.primacy:+.2f} [{r.primacy_lo:+.2f}, {r.primacy_hi:+.2f}],"
+              f" recency {r.recency:+.2f} [{r.recency_lo:+.2f}, {r.recency_hi:+.2f}]  ⇒ {v}")
+
+
+def analyze(dataset: Dataset, runs: list[ModelRun], instances: list[Instance]) -> bool:
+    """완료 점검 → 조건별 정확도 → 그래프 → 판정(다 끝난 모델만) → 요약 JSON. 모두 끝났으면 True."""
+    df, done = load(runs, instances)
+    if df.empty:
+        return False
 
     with pd.option_context("display.width", 250, "display.max_columns", None, "display.max_rows", 100):
         print("\n== 조건별 정확도")
@@ -210,12 +223,8 @@ def analyze(dataset: Dataset, runs: list[ModelRun], instances: list[Instance]) -
         return False
     verdicts = dataset.analyze(df[df["model"].isin(done)])
     if verdicts is not None:
-        print("\n== 판정  (primacy = 처음 - 가운데, recency = 끝 - 가운데, [95% CI], 두 하한 > 0 이면 U자)")
-        for r in verdicts.itertuples():
-            v = "U자 재현" if r.u_shape else ("primacy만" if r.primacy_lo > 0 else "recency만" if r.recency_lo > 0 else "U자 아님")
-            print(f"  {r.model} (질문 {r.n_q}개)  처음 {r.acc_first:.2f} | 가운데({r.middle}) {r.acc_middle:.2f} | 끝 {r.acc_last:.2f}"
-                  f"  → primacy {r.primacy:+.2f} [{r.primacy_lo:+.2f}, {r.primacy_hi:+.2f}],"
-                  f" recency {r.recency:+.2f} [{r.recency_lo:+.2f}, {r.recency_hi:+.2f}]  ⇒ {v}")
+        print()
+        print_verdicts(verdicts)
     export_summary()
     return len(done) == len(runs)
 

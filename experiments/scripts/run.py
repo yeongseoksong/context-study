@@ -42,4 +42,7 @@ MODELS: dict[str, Model] = {
 DEFAULT_MODELS = ["llama2-13b-chat"]
 
 if __name__ == "__main__":
+    import matplotlib
+
+    matplotlib.use("Agg")  # 화면 없이 그래프를 파일로만 저장 (노트북에서 import 할 땐 적용 안 됨)
     sys.exit(main(DATASETS, MODELS, DEFAULT_MODELS))

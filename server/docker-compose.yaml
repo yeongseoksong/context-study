@@ -13,8 +13,8 @@ name: compose                             # 프로젝트 이름 고정: 어느 �
 # V100 + vLLM 0.8.5 는 V0 엔진(XFormers)이라 내장 복제본(--data-parallel-size)이 안 됨
 #   → 컨테이너 3개를 띄우고 Caddy /llama2 가 분산.
 # GPU 짝은 NVLink 직결끼리 (SXM2 8장 토폴로지): 0+1, 2+6, 5+7
-#   모델: .env 에 VLLM_MODEL=meta-llama/Llama-2-13b-chat-hf, HF_TOKEN=hf_... (커밋 금지)
-#         승인 전엔 기본값(NousResearch 미러, 같은 가중치)으로 뜸
+#   모델: 기본값 meta-llama/Llama-2-13b-chat-hf (gated → .env 에 HF_TOKEN=hf_... 필요, 커밋 금지)
+#         다른 가중치를 쓰려면 .env 에 VLLM_MODEL=... (예: 미러 NousResearch/Llama-2-13b-chat-hf)
 #   로그: docker logs -f vllm-llama2-a   ("Application startup complete" 나오면 준비 완료)
 x-vllm: &vllm
   image: vllm/vllm-openai:v0.8.5          # 최신 vLLM은 V100(sm_70) 빌드 제외 보고 → 버전 고정. 서버 드라이버는 CUDA 12.4
@@ -23,14 +23,16 @@ x-vllm: &vllm
     - HF_TOKEN=${HF_TOKEN:-}
   volumes:
     - ${HOME}/.cache/huggingface:/root/.cache/huggingface   # 받은 모델을 서버 디스크에 보관 (세 컨테이너 공유)
+    - ./templates:/templates:ro           # 채팅 템플릿 (미러엔 템플릿이 없음)
   command:
-    - --model=${VLLM_MODEL:-NousResearch/Llama-2-13b-chat-hf}
+    - --model=${VLLM_MODEL:-meta-llama/Llama-2-13b-chat-hf}
     # 대표 이름 = HF 모델 ID (/v1/models 의 id) → 클라이언트가 가중치 출처별로 결과 파일을 나눔. 별칭 llama2-13b-chat 도 허용
     - --served-model-name
-    - ${VLLM_MODEL:-NousResearch/Llama-2-13b-chat-hf}
+    - ${VLLM_MODEL:-meta-llama/Llama-2-13b-chat-hf}
     - llama2-13b-chat
     - --dtype=half
     - --max-model-len=4096                # Llama-2 학습 컨텍스트. 넘는 요청은 자르지 않고 에러 반환
+    - --chat-template=/templates/llama2-chat.jinja  # 공식 Llama-2 템플릿 = 논문 형식. 가중치 출처와 무관하게 같은 프롬프트
     - --tensor-parallel-size=2
     - --gpu-memory-utilization=0.90
   healthcheck:

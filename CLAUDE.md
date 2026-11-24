@@ -18,18 +18,18 @@ experiments/            uv project (Python 3.12) — the ONLY Python code. .env 
     analysis.py           results layer: pure DataFrame aggregation + u_shape_test (no file I/O)
     report.py             results layer: plot_u_curve, export_summary
   jupyter/              where experiments are configured and run
-    02_u_curve_current_models.ipynb   main experiment: 3 models × 20 docs × all 20 gold positions + closed-book/oracle → u_shape_test
-    01_reproduce_litm.ipynb           pick-and-run conditions (10/30 docs, paper positions)
+    02_u_curve.ipynb      main experiment, same as scripts/run.py: imports the harness and run.py registry; pick DATASET/MODEL_NAMES/LIMIT
+    01_explore.ipynb      look at an instance, the exact messages sent (incl. system prompt), and one model call
 experiments/scripts/tunnel.sh       SSH tunnel to the lab server (required for every model call from a PC)
 experiments/scripts/       repeatable runs for unattended use on the server. Swap only the dataset and the model:
   harness.py              the interface plus shared run/analyze/CLI. `Dataset` (name, max_docs, build(limit),
                           analyze(df)) and `Model` (resolve(api) -> ModelRun(litellm model, kw, concurrency)).
-                          Implementations: `UCurve` (closed-book + oracle + position sweep, same uids as notebook 02),
+                          Implementations: `UCurve` (closed-book + oracle + position sweep, same uids as before),
                           `Ollama`, `Vllm` (model id read from /v1/models, so the results file is separate per weight source).
                           Questions the server rejects for context overflow are excluded at every condition and not resent.
   run.py                  entry point plus registry (DATASETS, MODELS). A new experiment or model means a new entry here.
                           From experiments/: `uv run python scripts/run.py --api http://localhost:22222 [--dataset 20docs]
-                          [--models llama2-13b-chat ...] [--limit N] [--analyze-only]`. Keep it in sync with notebook 02.
+                          [--models llama2-13b-chat ...] [--limit N] [--analyze-only]`. Notebook 02 uses the same registry, so there is nothing to keep in sync.
 server/                 lab server docker-compose.yaml + Caddyfile (the server runs them from its git clone: /raid/session/ys/context-study/server)
 data/raw/litm/          sparse clone of github.com/nelson-liu/lost-in-the-middle (gitignored, 245MB)
 results/litm/<model>.jsonl   raw model outputs — source of truth + resume cache (committed)
@@ -43,8 +43,8 @@ results/summary/litm.json    small aggregate written by export_summary() — the
 
 - `src/` holds building blocks only, and the user wants them kept separated by role (data / experiment / results layers, see Layout). Put new code in the module for its layer; don't let a lower layer import a higher one (e.g. `data`/`task` must not import `llm`/`store`), and keep file I/O out of `analysis.py`. The jsonl record schema lives only in `store.make_record`.
 - `Instance` is data only; the prompt string comes from `task.build_prompt(inst)` (there is no `inst.prompt`).
-- Experiment configuration lives in the notebook, not in `src/`: which conditions, positions, `LIMIT`, `SEED`, model kwargs, and how closed-book/oracle instances are derived. The user explicitly moved builder functions and the CLI out of `src/`; don't add them back. Scripts live in `experiments/scripts/` (inside the uv project): repeatable runs that call the same `src/` functions, plus shell helpers like `tunnel.sh`.
-- A new experiment means building a new `list[Instance]` in the notebook. `run_batch` and `analysis` are reused unchanged.
+- Experiment configuration lives in `scripts/run.py` (DATASETS/MODELS registry) and the notebooks' settings cell, not in `src/`: which conditions, positions, `LIMIT`, `SEED`, model kwargs, and how closed-book/oracle instances are derived. The user explicitly moved builder functions and the CLI out of `src/`; don't add them back. Scripts live in `experiments/scripts/` (inside the uv project): repeatable runs that call the same `src/` functions, plus shell helpers like `tunnel.sh`.
+- A new experiment means a new `harness.Dataset` (its `build()` returns the `list[Instance]`) registered in `run.py`. `run_batch` and `analysis` are reused unchanged.
 
 ## Invariants that are easy to break
 
@@ -67,7 +67,7 @@ results/summary/litm.json    small aggregate written by export_summary() — the
   ```
   /llama2 → vllm-llama2-a (GPU0+1) / vllm-llama2-b (GPU2+6) / vllm-llama2-c (GPU5+7)   served-model-name: llama2-13b-chat
   ```
-  GPUs 3 and 4 are used by another lab member; don't use them. On V100, vLLM 0.8.5 falls back to the V0 engine with XFormers. Built-in replicas (`--data-parallel-size`) therefore don't work, which is why there are three containers. The latest vLLM reportedly dropped sm_70, and the driver is 550 (CUDA 12.4), so the 1Cat-vLLM fork (needs CUDA 12.8) can't run either. The model defaults to the `NousResearch/Llama-2-13b-chat-hf` mirror until `meta-llama` gated access is approved; switch with `VLLM_MODEL`/`HF_TOKEN` in `server/.env`. The paper's Llama-2 script (`data/raw/litm/scripts/get_qa_responses_from_llama_2.py`) used vLLM and the Llama-2 default system prompt (`<s>[INST] <<SYS>>…`), and skipped prompts over 4096 tokens. Earlier Ollama results (`results/litm/ollama_chat_*.jsonl`) stay as they are, but the notebooks' `/g5 /g6 /g7` routes no longer exist on the server.
+  GPUs 3 and 4 are used by another lab member; don't use them. On V100, vLLM 0.8.5 falls back to the V0 engine with XFormers. Built-in replicas (`--data-parallel-size`) therefore don't work, which is why there are three containers. The latest vLLM reportedly dropped sm_70, and the driver is 550 (CUDA 12.4), so the 1Cat-vLLM fork (needs CUDA 12.8) can't run either. The model defaults to the official gated `meta-llama/Llama-2-13b-chat-hf` (needs `HF_TOKEN` in `server/.env`). `VLLM_MODEL` overrides it, e.g. the `NousResearch` mirror. The mirror has no chat template, so compose always passes `--chat-template` with `server/templates/llama2-chat.jinja`, the official template. It renders exactly the paper's `format_chat_prompt()` string, whatever the weight source. The paper's Llama-2 script (`data/raw/litm/scripts/get_qa_responses_from_llama_2.py`) used vLLM and the Llama-2 default system prompt (`<s>[INST] <<SYS>>…`), and skipped prompts over 4096 tokens. Earlier Ollama results (`results/litm/ollama_chat_*.jsonl`) stay as they are, but the notebooks' `/g5 /g6 /g7` routes no longer exist on the server.
 - **Server compose is the source of truth in `server/`.** The server runs compose straight from its git clone at `/raid/session/ys/context-study/server`. Deploy: push, then on the server `cd /raid/session/ys/context-study && git pull && cd server && docker compose up -d --remove-orphans && docker compose restart caddy`. The restart is needed because the Caddyfile is a bind-mounted file, so compose doesn't recreate caddy on a content-only change. The compose file pins `name: compose` so that any directory takes over the existing containers. The old `~/compose` / `/raid/session/ys/compose` copy was deleted. Secrets (`HF_TOKEN`, `VLLM_MODEL`) go in `server/.env` on the server (gitignored). While an experiment runs, start only new services by name (e.g. `docker compose up -d vllm-llama2-c`) so nothing else is recreated. The server is shared with other lab members; don't take more GPUs without asking the user.
 - **Stale kernel env:** `load_dotenv` doesn't override variables already set, so after editing `.env` the notebook kernel must be restarted.
 - **Other lab model:** the user mentioned a lab model `gyro-Gyro-S` served by "Strata" (unknown framework). If it is OpenAI-compatible, use `openai/<id>` with `api_base`. Disable thinking there via `extra_body={"chat_template_kwargs": {"enable_thinking": False}}`, not `think`.
@@ -87,7 +87,7 @@ uv run jupyter lab jupyter/                # or VS Code: .vscode/settings.json p
 - There are no tests or linter configured.
 - To verify changes end to end, execute a copy of the notebook with `LIMIT` shrunk. Results are cached by uid, so repeat runs are cheap.
   ```bash
-  sed 's/LIMIT = 100 /LIMIT = 2 /' jupyter/01_reproduce_litm.ipynb > /tmp/nb.ipynb
+  sed 's/LIMIT = 100 /LIMIT = 2 /' jupyter/02_u_curve.ipynb > /tmp/nb.ipynb   # or: uv run python scripts/run.py --limit 2
   MPLBACKEND=Agg uv run jupyter nbconvert --to notebook --execute /tmp/nb.ipynb --output /tmp/nb_out.ipynb
   ```
   This hits the lab server through the tunnel (`api_base` per model in `MODELS`), so start `experiments/scripts/tunnel.sh` first.
