@@ -2,8 +2,9 @@
 
 각 데이터셋 자체의 그래프(U자, 히트맵)는 run.py --analyze-only 가 그린다. 여기서는 데이터셋을 섞어서 비교한다:
   1. baselines        : closed-book / oracle(합친 1문서) / oracle(나눈 문서, hop 순·역순) × 2-hop, 3hop1, 3hop2
-  2. hop_position     : hop1(다리)·hop2(답이 든 문서) 위치를 따로 바꿀 때의 정확도 + 합친 문단의 U자
-  3. packaging        : 같은 자리, 다른 포장 — 합친 문서 1개 vs 바로 붙인 원본 두 문서 (맨 앞 / 가운데 / 맨 끝 / oracle)
+  2. packaging (표)   : 같은 자리, 다른 포장 — 합친 문서 1개 vs 바로 붙인 원본 두 문서 (맨 앞 / 가운데 / 맨 끝 / oracle).
+                        그래프 없이 표로 출력한다 (doc/results.md 에 옮겨 적는다).
+hop1·hop2 위치별 평균은 원본 2-hop 히트맵의 가장자리 띠로 그린다 (run.py --dataset musique2hop_split --analyze-only).
 
 실행 (experiments/ 에서):  uv run python scripts/compare_plots.py [--models llama2-13b-chat] [--limit 1250]
 """
@@ -19,18 +20,12 @@ import pandas as pd
 
 matplotlib.use("Agg")  # 화면 없이 파일로만 저장
 
-from harness import GRID, load
+from harness import load
 from run import DATASETS, MODELS
 
-from context_study.analysis import (
-    accuracy_by_position,
-    baseline_accuracy,
-    hop_position_effect,
-    packaging_test,
-    pair_accuracy,
-)
+from context_study.analysis import baseline_accuracy, packaging_test
 from context_study.paths import RESULTS_DIR
-from context_study.report import plot_baselines, plot_hop_position_effect, plot_packaging
+from context_study.report import plot_baselines
 from context_study.store import results_path
 
 MUSIQUE_DATASETS = ["musique2hop", "musique2hop_split", "musique3hop", "musique3hop_split"]
@@ -63,10 +58,6 @@ def main() -> None:
     all_baselines = all_baselines.drop_duplicates(["model", "uid"])
     plot_baselines(baseline_accuracy(all_baselines), out_dir / f"baselines_musique_{models_tag}.png")
 
-    single_curve = accuracy_by_position(frames["musique2hop"])
-    pairs = pair_accuracy(frames["musique2hop_split"])
-    plot_hop_position_effect(hop_position_effect(pairs, GRID), single_curve,
-                             out_dir / f"hop_position_musique2hop_{models_tag}.png")
     # 같은 자리끼리: 합친 문서 위치 p (19문서) vs 원본 두 문서를 바로 붙인 배치 (20문서, 두 순서). 0-indexed
     matches = [
         ("start (1 / 1-2)", 0, [(0, 1), (1, 0)]),
@@ -75,8 +66,8 @@ def main() -> None:
         ("oracle", -1, []),
     ]
     packaging = packaging_test(frames["musique2hop"], frames["musique2hop_split"], matches)
+    print("\n== 같은 자리, 다른 포장 (합친 - 붙인, 질문끼리 짝지은 차이 [95% CI])")
     print(packaging.round(3).to_string(index=False))
-    plot_packaging(packaging, runs[0].model, out_dir / f"packaging_musique2hop_{models_tag}.png")
 
 
 if __name__ == "__main__":

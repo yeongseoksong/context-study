@@ -26,6 +26,7 @@ from dotenv import load_dotenv
 from context_study.analysis import (
     accuracy_by_position,
     accuracy_table,
+    hop_position_effect,
     order_test,
     pair_accuracy,
     permutation_accuracy,
@@ -261,7 +262,8 @@ class SplitGold:
             print("(배치 조건이 없어 그래프 생략: 조건별 정확도 표를 볼 것)")
             return
         if self.hops == 2:
-            plot_pair_heatmap(df, pair_accuracy(df), out_png)
+            pairs = pair_accuracy(df)
+            plot_pair_heatmap(df, pairs, hop_position_effect(pairs, GRID), out_png)
             return
         plot_permutations(df, permutation_accuracy(df), out_png)
 

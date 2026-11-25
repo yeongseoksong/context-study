@@ -44,42 +44,78 @@ def plot_u_curve(df: pd.DataFrame, summary: pd.DataFrame, out_png: Path | None =
     return fig
 
 
-def plot_pair_heatmap(df: pd.DataFrame, pairs: pd.DataFrame, out_png: Path | None = None) -> plt.Figure:
-    """정답 문서 2개 실험: hop1 위치(행) × hop2 위치(열) 정확도 히트맵. 모델마다 패널 하나.
+def plot_pair_heatmap(df: pd.DataFrame, pairs: pd.DataFrame, marginals: pd.DataFrame | None = None,
+                      out_png: Path | None = None) -> plt.Figure:
+    """정답 문서 2개 실험: hop1 위치(행) × hop2 위치(열) 정확도 히트맵 + 가장자리 평균. 모델마다 패널 하나.
 
-    칸 숫자 = 정확도, 색 범위 = 배치 정확도의 최소~최대, 제목에 closed-book / oracle 기준선. 위치는 1-indexed.
-    df 는 store.load_results() 결과, pairs 는 analysis.pair_accuracy(df) 결과.
+    - 칸 숫자 = 그 배치의 정확도. 색 범위 = 배치 정확도의 최소~최대. 위치는 1-indexed.
+    - 오른쪽 띠 = 행 평균 (hop1 을 그 자리에 고정, 격자 위 나머지 칸 평균),
+      아래 띠 = 열 평균 (hop2 를 그 자리에 고정). 인접 쌍처럼 격자 밖인 행·열은 비워 둔다.
+    - 제목에 closed-book / oracle / 역순 oracle 기준선.
+    df = store.load_results() 결과, pairs = analysis.pair_accuracy(df), marginals = analysis.hop_position_effect(pairs, grid).
     """
     refs = df[df["cond_mode"].notna()].groupby(["model", "cond_mode"])["correct"].mean()
     models = sorted(pairs["model"].unique())
-    fig, axes = plt.subplots(1, len(models), figsize=(6 * len(models), 5), squeeze=False)
-    for ax, model in zip(axes[0], models):
+    fig = plt.figure(figsize=(7 * len(models), 6.2))
+    panels = fig.subfigures(1, len(models), squeeze=False)[0]
+    for panel, model in zip(panels, models):
         sub = pairs[pairs["model"] == model]
         grid = sub.pivot(index="cond_gold_pos", columns="cond_gold_pos2", values="acc")
-        # 색 범위 = 이 모델의 배치 정확도 범위 (0~1 로 두면 배치 간 차이가 안 보인다). 칸 숫자가 실제 값.
-        image = ax.imshow(grid.to_numpy(), cmap="viridis", vmin=sub["acc"].min(), vmax=sub["acc"].max())
-        ax.set_xticks(range(len(grid.columns)), [str(int(c) + 1) for c in grid.columns])
+        vmin, vmax = sub["acc"].min(), sub["acc"].max()  # 0~1 로 두면 배치 간 차이가 안 보인다
+        middle = (vmin + vmax) / 2
+        axes = panel.subplots(2, 2, gridspec_kw={"width_ratios": [len(grid.columns), 1],
+                                                 "height_ratios": [len(grid.index), 1], "wspace": 0.05, "hspace": 0.05})
+        ax, right, bottom, corner = axes[0][0], axes[0][1], axes[1][0], axes[1][1]
+        corner.axis("off")
+
+        image = ax.imshow(grid.to_numpy(), cmap="viridis", vmin=vmin, vmax=vmax, aspect="auto")
+        _annotate(ax, grid.to_numpy(), middle)
+        ax.set_xticks([])
         ax.set_yticks(range(len(grid.index)), [str(int(r) + 1) for r in grid.index])
-        for y in range(len(grid.index)):
-            for x in range(len(grid.columns)):
-                value = grid.iat[y, x]
-                if pd.notna(value):
-                    middle = (sub["acc"].min() + sub["acc"].max()) / 2
-                    ax.text(x, y, f"{value:.2f}", ha="center", va="center", fontsize=7,
-                            color="black" if value > middle else "white")
+        ax.set_ylabel("Position of hop-1 (bridge) document")
+
+        # 가장자리 평균: 격자 밖 행·열은 NaN (빈칸)
+        row_means = pd.Series(float("nan"), index=grid.index)
+        col_means = pd.Series(float("nan"), index=grid.columns)
+        if marginals is not None:
+            m = marginals[marginals["model"] == model]
+            for r in m.itertuples():
+                if r.hop.startswith("hop1"):
+                    row_means[r.position] = r.acc
+                else:
+                    col_means[r.position] = r.acc
+        right_values = row_means.to_numpy().reshape(-1, 1)
+        bottom_values = col_means.to_numpy().reshape(1, -1)
+        right.imshow(right_values, cmap="viridis", vmin=vmin, vmax=vmax, aspect="auto")
+        bottom.imshow(bottom_values, cmap="viridis", vmin=vmin, vmax=vmax, aspect="auto")
+        _annotate(right, right_values, middle)
+        _annotate(bottom, bottom_values, middle)
+        right.set_xticks([0], ["row\nmean"], fontsize=7)
+        right.xaxis.tick_top()
+        right.set_yticks([])
+        bottom.set_yticks([0], ["col mean"], fontsize=7)
+        bottom.set_xticks(range(len(grid.columns)), [str(int(c) + 1) for c in grid.columns])
+        bottom.set_xlabel("Position of hop-2 (answer) document")
+
         cb = refs.get((model, "closedbook"), float("nan"))
         oracle = refs.get((model, "oracle"), float("nan"))
         oracle_rev = refs.get((model, "oracle_rev"), float("nan"))
-        ax.set_title(f"{model}\nclosed-book {cb:.2f} | oracle(2 docs) {oracle:.2f} | reversed {oracle_rev:.2f}", fontsize=8)
-        ax.set_xlabel("Position of hop-2 document (1-indexed)")
-        ax.set_ylabel("Position of hop-1 document (1-indexed)")
-        fig.colorbar(image, ax=ax, label="Accuracy (best subspan EM)")
-    fig.tight_layout()
-    if out_png is not None:
-        out_png.parent.mkdir(parents=True, exist_ok=True)
-        fig.savefig(out_png, dpi=150)
-        print(f"plot -> {out_png}")
+        panel.suptitle(f"{model}\nclosed-book {cb:.2f} | oracle(2 docs) {oracle:.2f} | reversed {oracle_rev:.2f}",
+                       fontsize=8)
+        # 모든 칸(본 히트맵·가장자리 띠)에서 같은 폭을 빼야 아래 띠가 본 히트맵과 열이 맞는다
+        panel.colorbar(image, ax=[ax, right, bottom, corner], label="Accuracy (best subspan EM)", shrink=0.8)
+    _save(fig, out_png)
     return fig
+
+
+def _annotate(ax: plt.Axes, values, middle: float) -> None:
+    """히트맵 칸마다 값을 적는다 (빈칸은 건너뜀). 밝은 칸은 검은 글씨, 어두운 칸은 흰 글씨."""
+    for y in range(values.shape[0]):
+        for x in range(values.shape[1]):
+            value = values[y, x]
+            if pd.notna(value):
+                ax.text(x, y, f"{value:.2f}", ha="center", va="center", fontsize=7,
+                        color="black" if value > middle else "white")
 
 
 def plot_baselines(baselines: pd.DataFrame, out_png: Path | None = None) -> plt.Figure:
@@ -113,59 +149,6 @@ def plot_baselines(baselines: pd.DataFrame, out_png: Path | None = None) -> plt.
         ax.set_title(f"MuSiQue baselines (no distractors)\n{model}", fontsize=9)
         ax.legend(fontsize=7, loc="upper right")
         ax.grid(axis="y", alpha=0.3)
-    fig.tight_layout()
-    _save(fig, out_png)
-    return fig
-
-
-def plot_hop_position_effect(effect: pd.DataFrame, single_curve: pd.DataFrame, out_png: Path | None = None) -> plt.Figure:
-    """정답 2개 실험: hop1(다리) 위치만 / hop2(답이 든 문서) 위치만 바꿀 때의 정확도, 그리고 합친 문단 1개의 U자.
-
-    effect = analysis.hop_position_effect(), single_curve = 합친 실험의 analysis.accuracy_by_position().
-    x 는 1-indexed 위치. 나눈 실험은 20문서, 합친 실험은 19문서.
-    """
-    models = sorted(effect["model"].unique())
-    fig, axes = plt.subplots(1, len(models), figsize=(6.5 * len(models), 4.5), squeeze=False)
-    for ax, model in zip(axes[0], models):
-        curve = single_curve[single_curve["model"] == model]
-        ax.plot(curve["cond_gold_pos"] + 1, curve["acc"], color="gray", alpha=0.6, marker=".",
-                label="merged 1 doc at position (19 docs)")
-        for hop, g in effect[effect["model"] == model].groupby("hop"):
-            ax.plot(g["position"] + 1, g["acc"], marker="o", label=f"separate docs: {hop} at position (20 docs)")
-        ax.set_xlabel("Position (1-indexed)")
-        ax.set_ylabel("Accuracy (best subspan EM)")
-        ax.set_title(f"Which hop's position matters?\n{model}", fontsize=9)
-        ax.set_xticks([1, 5, 10, 15, 20])
-        ax.grid(alpha=0.3)
-        ax.legend(fontsize=7)
-    fig.tight_layout()
-    _save(fig, out_png)
-    return fig
-
-
-def plot_packaging(table: pd.DataFrame, title: str, out_png: Path | None = None) -> plt.Figure:
-    """같은 자리, 다른 포장: 합친 문서 1개 vs 붙인 두 문서의 정확도 막대 + 막대 위에 짝지은 차이 [95% CI].
-
-    table = analysis.packaging_test() 결과 (행 순서대로 x 축).
-    """
-    fig, ax = plt.subplots(figsize=(7, 4.5))
-    xs = list(range(len(table)))
-    width = 0.38
-    merged_bars = ax.bar([x - width / 2 for x in xs], table["merged_acc"], width, label="merged: 1 doc (hops joined)")
-    sep_bars = ax.bar([x + width / 2 for x in xs], table["separate_acc"], width,
-                      label="separate: 2 adjacent docs (avg of both orders)")
-    ax.bar_label(merged_bars, fmt="%.2f", fontsize=7, padding=2)
-    ax.bar_label(sep_bars, fmt="%.2f", fontsize=7, padding=2)
-    for x, r in zip(xs, table.itertuples()):
-        top = max(r.merged_acc, r.separate_acc) + 0.06
-        ax.text(x, top, f"diff {r.diff:+.3f}\n[{r.lo:+.3f}, {r.hi:+.3f}]", ha="center", fontsize=7)
-    ax.set_xticks(xs, list(table["name"]))
-    ax.set_ylim(0, 1)
-    ax.set_ylabel("Accuracy (best subspan EM)")
-    ax.set_title(f"Same position, different packaging (paired by question, n={int(table['n_q'].min())})\n{title}",
-                 fontsize=9)
-    ax.legend(fontsize=7, loc="upper left")
-    ax.grid(axis="y", alpha=0.3)
     fig.tight_layout()
     _save(fig, out_png)
     return fig

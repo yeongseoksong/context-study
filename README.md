@@ -36,9 +36,7 @@ C-0 판단 기준은 "3-hop의 원본 oracle이 0.3 미만이면 C를 2-hop으�
 |---|---|
 | [NQ U자](results/litm/plots/u_curve_20docs_q1000_hosted_vllm_meta-llama_Llama-2-13b-chat-hf.png) | 재현: 정답 위치 1–20 |
 | [MuSiQue 2-hop U자](results/litm/plots/u_curve_musique2hop_19docs_q1250_hosted_vllm_meta-llama_Llama-2-13b-chat-hf.png) | 합친 정답 문단 위치 1–19. NQ보다 recency가 훨씬 크다 (+0.23) |
-| [2-hop 위치 쌍 히트맵](results/litm/plots/pair_heatmap_musique2hop_split_20docs_q1250_hosted_vllm_meta-llama_Llama-2-13b-chat-hf.png) | hop1 × hop2 위치. hop2(답이 든 문서)가 20번일 때 밝다 |
-| [hop별 위치 효과](results/litm/plots/hop_position_musique2hop_hosted_vllm_meta-llama_Llama-2-13b-chat-hf.png) | hop1만, hop2만 위치를 바꿀 때 + 합친 문단 U자 |
-| [같은 자리, 다른 포장](results/litm/plots/packaging_musique2hop_hosted_vllm_meta-llama_Llama-2-13b-chat-hf.png) | 합친 문서 1개 vs 바로 붙인 원본 두 문서, 맨 앞·가운데·맨 끝·oracle. 차이는 맨 끝에서만 크다 (+0.13) |
+| [2-hop 위치 쌍 히트맵](results/litm/plots/pair_heatmap_musique2hop_split_20docs_q1250_hosted_vllm_meta-llama_Llama-2-13b-chat-hf.png) | hop1 × hop2 위치, 가장자리에 hop별 평균. hop2(답 문서)가 20번일 때 밝다. 합친 문서와의 비교는 doc/results.md 3절 표 |
 | [MuSiQue 기준선](results/litm/plots/baselines_musique_hosted_vllm_meta-llama_Llama-2-13b-chat-hf.png) | closed-book / 합친 oracle / 원본 oracle 정방향·역순 × 2-hop, 3hop1, 3hop2 |
 | [3-hop 순열](results/litm/plots/permutations_musique3hop_split_20docs_q746_hosted_vllm_meta-llama_Llama-2-13b-chat-hf.png) | hop3(답 문서) 위치 × hop1·hop2 순서. 답 문서가 20번일 때만 높다 |
 
