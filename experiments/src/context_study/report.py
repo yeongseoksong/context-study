@@ -87,7 +87,7 @@ def plot_baselines(baselines: pd.DataFrame, out_png: Path | None = None) -> plt.
 
     baselines = analysis.baseline_accuracy() 결과. 모델이 여럿이면 모델마다 패널 하나.
     """
-    conditions = ["closed-book", "oracle: merged 1 doc", "oracle: split, hop order", "oracle: split, reversed"]
+    conditions = ["closed-book", "oracle: merged 1 doc", "oracle: separate docs, hop order", "oracle: separate docs, reversed"]
     settings = ["2-hop", "3hop1", "3hop2"]
     models = sorted(baselines["model"].unique())
     fig, axes = plt.subplots(1, len(models), figsize=(8 * len(models), 4.5), squeeze=False)
@@ -131,7 +131,7 @@ def plot_hop_position_effect(effect: pd.DataFrame, single_curve: pd.DataFrame, o
         ax.plot(curve["cond_gold_pos"] + 1, curve["acc"], color="gray", alpha=0.6, marker=".",
                 label="merged 1 doc at position (19 docs)")
         for hop, g in effect[effect["model"] == model].groupby("hop"):
-            ax.plot(g["position"] + 1, g["acc"], marker="o", label=f"split: {hop} at position (20 docs)")
+            ax.plot(g["position"] + 1, g["acc"], marker="o", label=f"separate docs: {hop} at position (20 docs)")
         ax.set_xlabel("Position (1-indexed)")
         ax.set_ylabel("Accuracy (best subspan EM)")
         ax.set_title(f"Which hop's position matters?\n{model}", fontsize=9)
@@ -157,7 +157,7 @@ def plot_weakest_link(table: pd.DataFrame, out_png: Path | None = None) -> plt.F
         for x, y, a, b in zip(g["weakest"], g["acc"], g["cond_gold_pos"], g["cond_gold_pos2"]):
             ax.annotate(f"{int(a) + 1},{int(b) + 1}", (x, y), fontsize=6, xytext=(3, 2), textcoords="offset points")
         ax.set_xlabel("Weakest link: accuracy of the less visible position (merged 1-doc curve)")
-        ax.set_ylabel("Accuracy with the two hops split")
+        ax.set_ylabel("Accuracy with the two hops as separate docs")
         ax.set_title(f"Weakest link vs distance (2-hop)\n{model}", fontsize=9)
         ax.grid(alpha=0.3)
         fig.colorbar(points, ax=ax, label="Distance between the two hop documents")

@@ -189,7 +189,9 @@ def three_hop_permutations() -> tuple[tuple[int, ...], ...]:
 
 @dataclass(frozen=True)
 class SplitGold:
-    """MuSiQue hops-hop 의 정답 문단을 hop 별로 나눠 각각 다른 위치에 둔다 (문서 20 = 정답 hops개 + 방해).
+    """MuSiQue hops-hop 의 정답 문단을 원본처럼 hop 별 독립 문서로 두고, 각각 다른 위치에 놓는다 (문서 20 = 정답 hops개 + 방해).
+
+    이름의 split 은 '합친 문단(musique{hops}hop)이 아니라 hop별로 따로'라는 뜻이다 (MuSiQue 원래 형태).
 
     - 질문은 합친 버전(musique{hops}hop)과 같은 seed·같은 q_idx → 두 실험을 질문끼리 비교 가능.
     - closed-book 은 프롬프트가 같으므로 합친 버전의 uid(musique{hops}hop/closedbook)를 그대로 쓴다.

@@ -191,7 +191,7 @@ def baseline_accuracy(df: pd.DataFrame) -> pd.DataFrame:
     """MuSiQue 기준선 정확도: (hop 설정, 조건)별 acc·n·ci95. 여러 데이터셋의 결과를 합친 df 를 받는다.
 
     hop 설정 = "2-hop" / "3hop1"(체인) / "3hop2"(합류).
-    조건 = closed-book / oracle (합친 1문서) / oracle (나눈 문서, hop 순) / oracle (나눈 문서, 역순).
+    조건 = closed-book / oracle (합친 1문서) / oracle (원본대로 hop별 문서, hop 순) / oracle (같은 문서, 역순).
     """
     base = df[df["cond_mode"].notna() & df["uid"].str.startswith("musique")].copy()
     prefix = base["uid"].str.split("/").str[0]  # musique2hop, musique3hop_split ...
@@ -209,9 +209,9 @@ def baseline_accuracy(df: pd.DataFrame) -> pd.DataFrame:
         elif mode == "oracle" and not split:
             labels.append("oracle: merged 1 doc")
         elif mode == "oracle":
-            labels.append("oracle: split, hop order")
+            labels.append("oracle: separate docs, hop order")
         else:
-            labels.append("oracle: split, reversed")
+            labels.append("oracle: separate docs, reversed")
     base = base.assign(hop_setting=hop_setting, condition=labels)
     out = base.groupby(["model", "hop_setting", "condition"])["correct"].agg(acc="mean", n="count").reset_index()
     out["ci95"] = [ci95(a, n) for a, n in zip(out["acc"], out["n"])]
