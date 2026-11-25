@@ -23,7 +23,7 @@ Lost in the Middle (Liu et al., 2023) 재현: 정답 문서 위치별 정확도�
 | C-0 | 3-hop 여유 폭 점검: 합친 쪽 | `musique3hop` | closed-book, oracle(합친 1문서) | 3-hop 746 (체인 558 + 합류 188) | 1,492 | ✅ closed-book 0.06, oracle 0.64 | ⬜ |
 | C-0 | 3-hop 여유 폭 점검: 원본 문단 쪽 | `musique3hop_split` | oracle(hop1→2→3), oracle_rev(hop3→2→1) | 3-hop 746 | 2,238 (closed-book 공유) | ✅ oracle 0.61, 역순 0.57 → 여유 폭 충분, C 진행 [기준선](results/litm/plots/baselines_musique_hosted_vllm_meta-llama_Llama-2-13b-chat-hf.png) | ⬜ |
 | C-1 | 3-hop 합친 문단 위치 | | 위치 1, 10, 18 | | | ✖ 제외 (거리 문제는 2-hop에서 답이 나옴) | ✖ |
-| C-2 | 3-hop 원본 문단, 세 자리 {1,10,20} 순열 | `musique3hop_split` | 순열 6개 (아래 표) | 3-hop 746 | +4,476 | ⬜ | ⬜ |
+| C-2 | 3-hop 원본 문단, 세 자리 {1,10,20} 순열 | `musique3hop_split` | 순열 6개 (아래 표) | 3-hop 746 | +4,476 | ✅ 답 문서 맨 뒤 +0.146 [+0.119, +0.172], 추론 순서 −0.010 (효과 없음), 636문항 [그래프](results/litm/plots/permutations_musique3hop_split_20docs_q746_hosted_vllm_meta-llama_Llama-2-13b-chat-hf.png) | ⬜ |
 | B | 오답을 주장하는 문서 | | | | | ✖ 제외 | ✖ |
 
 C-0 판단 기준은 "3-hop의 원본 oracle이 0.3 미만이면 C를 2-hop으로 한정"이었다. 결과는 0.61(3hop1 0.65, 3hop2 0.50)이라 C-2를 진행한다. C-1과 원래 배치 12개는 거리 문제가 2-hop에서 "효과 없음"으로 나왔으므로 제외하고, C-2는 순열 6개로 줄였다.
@@ -40,6 +40,7 @@ C-0 판단 기준은 "3-hop의 원본 oracle이 0.3 미만이면 C를 2-hop으�
 | [hop별 위치 효과](results/litm/plots/hop_position_musique2hop_hosted_vllm_meta-llama_Llama-2-13b-chat-hf.png) | hop1만, hop2만 위치를 바꿀 때 + 합친 문단 U자 |
 | [최약 고리 vs 거리](results/litm/plots/weakest_link_musique2hop_hosted_vllm_meta-llama_Llama-2-13b-chat-hf.png) | 배치마다 '가장 안 보이는 근거'의 정확도 vs 실제 정확도, 색 = 거리 |
 | [MuSiQue 기준선](results/litm/plots/baselines_musique_hosted_vllm_meta-llama_Llama-2-13b-chat-hf.png) | closed-book / 합친 oracle / 원본 oracle 정방향·역순 × 2-hop, 3hop1, 3hop2 |
+| [3-hop 순열](results/litm/plots/permutations_musique3hop_split_20docs_q746_hosted_vllm_meta-llama_Llama-2-13b-chat-hf.png) | hop3(답 문서) 위치 × hop1·hop2 순서. 답 문서가 20번일 때만 높다 |
 
 ### A: 2-hop 위치 쌍 26개 (`harness.two_hop_pairs`)
 
