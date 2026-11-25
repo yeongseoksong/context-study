@@ -1,7 +1,7 @@
 {
   "experiment": "lost-in-the-middle",
   "metric": "best_subspan_em",
-  "generated_at": "2026-11-25T00:15:24+00:00",
+  "generated_at": "2026-11-25T01:03:12+00:00",
   "rows": [
     {
       "dataset": "litm",
@@ -1694,6 +1694,78 @@
       "acc": 0.5697,
       "n": 746,
       "ci95": 0.0355
+    },
+    {
+      "dataset": "musique3hop_split",
+      "model": "hosted_vllm/meta-llama/Llama-2-13b-chat-hf",
+      "mode": "sweep",
+      "n_docs": 20,
+      "gold_pos": 1,
+      "gold_pos2": 10,
+      "gold_pos3": 20,
+      "acc": 0.445,
+      "n": 636,
+      "ci95": 0.0386
+    },
+    {
+      "dataset": "musique3hop_split",
+      "model": "hosted_vllm/meta-llama/Llama-2-13b-chat-hf",
+      "mode": "sweep",
+      "n_docs": 20,
+      "gold_pos": 1,
+      "gold_pos2": 20,
+      "gold_pos3": 10,
+      "acc": 0.2909,
+      "n": 636,
+      "ci95": 0.0353
+    },
+    {
+      "dataset": "musique3hop_split",
+      "model": "hosted_vllm/meta-llama/Llama-2-13b-chat-hf",
+      "mode": "sweep",
+      "n_docs": 20,
+      "gold_pos": 10,
+      "gold_pos2": 1,
+      "gold_pos3": 20,
+      "acc": 0.4575,
+      "n": 636,
+      "ci95": 0.0387
+    },
+    {
+      "dataset": "musique3hop_split",
+      "model": "hosted_vllm/meta-llama/Llama-2-13b-chat-hf",
+      "mode": "sweep",
+      "n_docs": 20,
+      "gold_pos": 10,
+      "gold_pos2": 20,
+      "gold_pos3": 1,
+      "acc": 0.3113,
+      "n": 636,
+      "ci95": 0.036
+    },
+    {
+      "dataset": "musique3hop_split",
+      "model": "hosted_vllm/meta-llama/Llama-2-13b-chat-hf",
+      "mode": "sweep",
+      "n_docs": 20,
+      "gold_pos": 20,
+      "gold_pos2": 1,
+      "gold_pos3": 10,
+      "acc": 0.2925,
+      "n": 636,
+      "ci95": 0.0354
+    },
+    {
+      "dataset": "musique3hop_split",
+      "model": "hosted_vllm/meta-llama/Llama-2-13b-chat-hf",
+      "mode": "sweep",
+      "n_docs": 20,
+      "gold_pos": 20,
+      "gold_pos2": 10,
+      "gold_pos3": 1,
+      "acc": 0.327,
+      "n": 636,
+      "ci95": 0.0365
     }
   ]
 }
