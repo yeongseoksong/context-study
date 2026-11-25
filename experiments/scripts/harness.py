@@ -11,6 +11,7 @@ src/ 에는 실험 설정·CLI를 두지 않는다 (CLAUDE.md).
 from __future__ import annotations
 
 import argparse
+import itertools
 import asyncio
 import json
 import os
@@ -22,11 +23,19 @@ from typing import Callable, ClassVar, Protocol
 import pandas as pd
 from dotenv import load_dotenv
 
-from context_study.analysis import accuracy_by_position, accuracy_table, order_test, pair_accuracy, u_shape_test
+from context_study.analysis import (
+    accuracy_by_position,
+    accuracy_table,
+    order_test,
+    pair_accuracy,
+    permutation_accuracy,
+    permutation_test,
+    u_shape_test,
+)
 from context_study.data import GOLD_POS_KEYS, Instance, load_musique_merged_at, load_musique_split_at, load_with_gold_at, musique_n_docs
 from context_study.llm import check_setup
 from context_study.paths import EXPERIMENTS_DIR, RESULTS_DIR
-from context_study.report import export_summary, plot_pair_heatmap, plot_u_curve
+from context_study.report import export_summary, plot_pair_heatmap, plot_permutations, plot_u_curve
 from context_study.runner import run_batch
 from context_study.store import failed_uids, load_results, results_path
 
@@ -38,7 +47,7 @@ OVERFLOW = ("maximum context length", "ContextWindowExceeded")
 # ── 인터페이스 ────────────────────────────────────────────────────────
 class Dataset(Protocol):
     name: str       # 결과 그래프 파일 이름에 쓰임 (plot_path 참고)
-    plot_kind: str  # 그래프 종류 = 파일 이름 앞부분 (u_curve / pair_heatmap)
+    plot_kind: str  # 그래프 종류 = 파일 이름 앞부분 (u_curve / pair_heatmap / permutations)
     max_docs: int  # 가장 긴 조건의 문서 수 → check_setup(long_docs=...)
 
     def build(self, limit: int) -> list[Instance]:
@@ -165,17 +174,17 @@ def two_hop_pairs() -> tuple[tuple[int, ...], ...]:
     return tuple(pairs)
 
 
-# 3-hop (C 본 실험용, 여유 폭 점검 뒤에 사용). 1-indexed 로 쓰면:
-#   붙여서 (1,2,3) (9,10,11) (18,19,20) / 양 끝 (1,2,20) (1,19,20) / 퍼뜨려서 (1,10,20)
-#   가운데 한 개 (10,1,20) (1,20,10) / 역순 (3,2,1) (11,10,9) (20,19,18) (20,10,1)
-#   핵심 대결: (1,2,20) vs (9,10,11) = 근거 간 거리 가설 vs 최약 고리(가장 안 보이는 근거) 가설
-THREE_HOP_PLACEMENTS = (
-    (0, 1, 2), (8, 9, 10), (17, 18, 19),
-    (0, 1, 19), (0, 18, 19),
-    (0, 9, 19),
-    (9, 0, 19), (0, 19, 9),
-    (2, 1, 0), (10, 9, 8), (19, 18, 17), (19, 9, 0),
-)
+# 3-hop: 세 자리 {1, 10, 20} 의 순열 6개 (1-indexed). 자리 집합이 같아서 근거 간 거리와 '가장 안 보이는 근거'는
+# 모든 배치에서 같고, 어느 hop 이 어디 있느냐만 다르다 → hop3(답 문서) 위치 3가지 × hop1·hop2 순서 2가지.
+# 2-hop 에서는 '답 문서가 끝' 과 '추론 순서대로' 가 늘 같이 움직여서 둘을 가를 수 없었다. 이 설계는 가른다.
+THREE_HOP_SLOTS = (0, 9, 19)
+
+
+def three_hop_permutations() -> tuple[tuple[int, ...], ...]:
+    out = []
+    for perm in itertools.permutations(THREE_HOP_SLOTS):  # 6개
+        out.append(perm)
+    return tuple(out)
 
 
 @dataclass(frozen=True)
@@ -191,7 +200,12 @@ class SplitGold:
     hops: int = 2
     placements: tuple[tuple[int, ...], ...] = ()
     seed: int = 0
-    plot_kind: ClassVar[str] = "pair_heatmap"
+
+    @property
+    def plot_kind(self) -> str:
+        if self.hops == 2:
+            return "pair_heatmap"  # 위치 쌍 히트맵
+        return "permutations"      # 세 자리 순열 막대
 
     @property
     def name(self) -> str:
@@ -233,16 +247,21 @@ class SplitGold:
         return instances
 
     def analyze(self, df: pd.DataFrame) -> pd.DataFrame | None:
-        """2-hop: 순서 효과 (같은 두 자리에서 hop1이 앞 - hop2가 앞, 질문끼리 짝지은 bootstrap). 3-hop: 아직 없음."""
-        if self.hops == 2 and self.placements:
+        """2-hop: 순서 효과 (order_test). 3-hop: 순열 설계의 짝지은 비교 (permutation_test)."""
+        if not self.placements:
+            return None
+        if self.hops == 2:
             return order_test(df)
-        return None
+        return permutation_test(df)
 
     def plot(self, df: pd.DataFrame, out_png: Path) -> None:
-        if self.hops == 2 and self.placements:
+        if not self.placements:
+            print("(배치 조건이 없어 그래프 생략: 조건별 정확도 표를 볼 것)")
+            return
+        if self.hops == 2:
             plot_pair_heatmap(df, pair_accuracy(df), out_png)
             return
-        print("(이 설정의 그래프는 아직 없음: 조건별 정확도 표를 볼 것)")
+        plot_permutations(df, permutation_accuracy(df), out_png)
 
 
 # ── 모델 구현 ─────────────────────────────────────────────────────────
@@ -340,6 +359,16 @@ def load(runs: list[ModelRun], instances: list[Instance]) -> tuple[pd.DataFrame,
 
 def print_verdicts(verdicts: pd.DataFrame) -> None:
     """Dataset.analyze 결과를 한 줄씩 판정으로. UCurve(u_shape_test) / SplitGold(order_test) 를 열 이름으로 구분."""
+    if "contrast" in verdicts:
+        names = {"answer_at_end": "hop3(답 문서)가 맨 뒤 - 아닐 때",
+                 "hop1_first": "hop1이 hop2 앞 - 뒤",
+                 "forward_vs_rev": "완전 정방향 - 완전 역방향"}
+        print("== 3-hop 순열 비교  (같은 세 자리, 질문끼리 짝지은 차이 [95% CI], 0을 안 포함하면 유의)")
+        for r in verdicts.itertuples():
+            mark = "유의" if r.lo > 0 or r.hi < 0 else "-"
+            print(f"  {r.model} [{r.hop_setting}, 질문 {r.n_q}개]  {names[r.contrast]}: "
+                  f"{r.effect:+.3f} [{r.lo:+.3f}, {r.hi:+.3f}]  {mark}")
+        return
     if "effect" in verdicts:
         print("== 순서 효과  (hop1→hop2 배치 - hop2→hop1 배치, 같은 두 자리끼리, [95% CI])")
         for r in verdicts.itertuples():

@@ -47,7 +47,7 @@ def plot_u_curve(df: pd.DataFrame, summary: pd.DataFrame, out_png: Path | None =
 def plot_pair_heatmap(df: pd.DataFrame, pairs: pd.DataFrame, out_png: Path | None = None) -> plt.Figure:
     """정답 문서 2개 실험: hop1 위치(행) × hop2 위치(열) 정확도 히트맵. 모델마다 패널 하나.
 
-    칸 숫자 = 정확도, 제목에 closed-book / oracle 기준선. 위치는 1-indexed (논문처럼).
+    칸 숫자 = 정확도, 색 범위 = 배치 정확도의 최소~최대, 제목에 closed-book / oracle 기준선. 위치는 1-indexed.
     df 는 store.load_results() 결과, pairs 는 analysis.pair_accuracy(df) 결과.
     """
     refs = df[df["cond_mode"].notna()].groupby(["model", "cond_mode"])["correct"].mean()
@@ -56,15 +56,17 @@ def plot_pair_heatmap(df: pd.DataFrame, pairs: pd.DataFrame, out_png: Path | Non
     for ax, model in zip(axes[0], models):
         sub = pairs[pairs["model"] == model]
         grid = sub.pivot(index="cond_gold_pos", columns="cond_gold_pos2", values="acc")
-        image = ax.imshow(grid.to_numpy(), cmap="viridis", vmin=0, vmax=1)
+        # 색 범위 = 이 모델의 배치 정확도 범위 (0~1 로 두면 배치 간 차이가 안 보인다). 칸 숫자가 실제 값.
+        image = ax.imshow(grid.to_numpy(), cmap="viridis", vmin=sub["acc"].min(), vmax=sub["acc"].max())
         ax.set_xticks(range(len(grid.columns)), [str(int(c) + 1) for c in grid.columns])
         ax.set_yticks(range(len(grid.index)), [str(int(r) + 1) for r in grid.index])
         for y in range(len(grid.index)):
             for x in range(len(grid.columns)):
                 value = grid.iat[y, x]
                 if pd.notna(value):
+                    middle = (sub["acc"].min() + sub["acc"].max()) / 2
                     ax.text(x, y, f"{value:.2f}", ha="center", va="center", fontsize=7,
-                            color="black" if value > 0.6 else "white")
+                            color="black" if value > middle else "white")
         cb = refs.get((model, "closedbook"), float("nan"))
         oracle = refs.get((model, "oracle"), float("nan"))
         oracle_rev = refs.get((model, "oracle_rev"), float("nan"))
@@ -78,6 +80,138 @@ def plot_pair_heatmap(df: pd.DataFrame, pairs: pd.DataFrame, out_png: Path | Non
         fig.savefig(out_png, dpi=150)
         print(f"plot -> {out_png}")
     return fig
+
+
+def plot_baselines(baselines: pd.DataFrame, out_png: Path | None = None) -> plt.Figure:
+    """MuSiQue 기준선 막대그래프: hop 설정(x 묶음) × 조건(막대). 오차막대 = 95% CI.
+
+    baselines = analysis.baseline_accuracy() 결과. 모델이 여럿이면 모델마다 패널 하나.
+    """
+    conditions = ["closed-book", "oracle: merged 1 doc", "oracle: split, hop order", "oracle: split, reversed"]
+    settings = ["2-hop", "3hop1", "3hop2"]
+    models = sorted(baselines["model"].unique())
+    fig, axes = plt.subplots(1, len(models), figsize=(8 * len(models), 4.5), squeeze=False)
+    width = 0.2
+    for ax, model in zip(axes[0], models):
+        sub = baselines[baselines["model"] == model].set_index(["hop_setting", "condition"])
+        for k, cond in enumerate(conditions):
+            xs, ys, errs = [], [], []
+            for i, setting in enumerate(settings):
+                if (setting, cond) in sub.index:
+                    xs.append(i + (k - 1.5) * width)
+                    ys.append(sub.loc[(setting, cond), "acc"])
+                    errs.append(sub.loc[(setting, cond), "ci95"])
+            bars = ax.bar(xs, ys, width, yerr=errs, capsize=2, label=cond)
+            ax.bar_label(bars, fmt="%.2f", fontsize=7, padding=2)
+        labels = []
+        for setting in settings:
+            n = sub.loc[setting, "n"].max() if setting in sub.index.get_level_values(0) else 0
+            labels.append(f"{setting}\n(n={n})")
+        ax.set_xticks(range(len(settings)), labels)
+        ax.set_ylim(0, 1)
+        ax.set_ylabel("Accuracy (best subspan EM)")
+        ax.set_title(f"MuSiQue baselines (no distractors)\n{model}", fontsize=9)
+        ax.legend(fontsize=7, loc="upper right")
+        ax.grid(axis="y", alpha=0.3)
+    fig.tight_layout()
+    _save(fig, out_png)
+    return fig
+
+
+def plot_hop_position_effect(effect: pd.DataFrame, single_curve: pd.DataFrame, out_png: Path | None = None) -> plt.Figure:
+    """정답 2개 실험: hop1(다리) 위치만 / hop2(답이 든 문서) 위치만 바꿀 때의 정확도, 그리고 합친 문단 1개의 U자.
+
+    effect = analysis.hop_position_effect(), single_curve = 합친 실험의 analysis.accuracy_by_position().
+    x 는 1-indexed 위치. 나눈 실험은 20문서, 합친 실험은 19문서.
+    """
+    models = sorted(effect["model"].unique())
+    fig, axes = plt.subplots(1, len(models), figsize=(6.5 * len(models), 4.5), squeeze=False)
+    for ax, model in zip(axes[0], models):
+        curve = single_curve[single_curve["model"] == model]
+        ax.plot(curve["cond_gold_pos"] + 1, curve["acc"], color="gray", alpha=0.6, marker=".",
+                label="merged 1 doc at position (19 docs)")
+        for hop, g in effect[effect["model"] == model].groupby("hop"):
+            ax.plot(g["position"] + 1, g["acc"], marker="o", label=f"split: {hop} at position (20 docs)")
+        ax.set_xlabel("Position (1-indexed)")
+        ax.set_ylabel("Accuracy (best subspan EM)")
+        ax.set_title(f"Which hop's position matters?\n{model}", fontsize=9)
+        ax.set_xticks([1, 5, 10, 15, 20])
+        ax.grid(alpha=0.3)
+        ax.legend(fontsize=7)
+    fig.tight_layout()
+    _save(fig, out_png)
+    return fig
+
+
+def plot_weakest_link(table: pd.DataFrame, out_png: Path | None = None) -> plt.Figure:
+    """정답 2개 배치마다 점 하나: x = 가장 안 보이는 근거의 보이는 정도, y = 실제 정확도, 색 = 근거 간 거리.
+
+    Weakest Link 가설이 맞으면 점들이 거리와 상관없이 한 줄에 놓인다. table = analysis.weakest_link_table().
+    점 옆 숫자 = (hop1, hop2) 위치 (1-indexed).
+    """
+    models = sorted(table["model"].unique())
+    fig, axes = plt.subplots(1, len(models), figsize=(6.5 * len(models), 5), squeeze=False)
+    for ax, model in zip(axes[0], models):
+        g = table[table["model"] == model]
+        points = ax.scatter(g["weakest"], g["acc"], c=g["distance"], cmap="viridis", s=40)
+        for x, y, a, b in zip(g["weakest"], g["acc"], g["cond_gold_pos"], g["cond_gold_pos2"]):
+            ax.annotate(f"{int(a) + 1},{int(b) + 1}", (x, y), fontsize=6, xytext=(3, 2), textcoords="offset points")
+        ax.set_xlabel("Weakest link: accuracy of the less visible position (merged 1-doc curve)")
+        ax.set_ylabel("Accuracy with the two hops split")
+        ax.set_title(f"Weakest link vs distance (2-hop)\n{model}", fontsize=9)
+        ax.grid(alpha=0.3)
+        fig.colorbar(points, ax=ax, label="Distance between the two hop documents")
+    fig.tight_layout()
+    _save(fig, out_png)
+    return fig
+
+
+def plot_permutations(df: pd.DataFrame, perm: pd.DataFrame, out_png: Path | None = None) -> plt.Figure:
+    """3-hop 세 자리 순열: x = hop3(답 문서) 위치, 막대 = hop1 이 hop2 보다 앞 / 뒤. 패널 = 전체 / 3hop1 / 3hop2.
+
+    가로선 = 같은 질문 유형의 oracle(정방향, 실선) / oracle_rev(점선) / closed-book(점). 오차막대 = 95% CI.
+    df 는 결과 전체(기준선 포함), perm 은 analysis.permutation_accuracy() 결과. 모델이 여럿이면 모델마다 한 줄.
+    """
+    settings = ["all", "3hop1", "3hop2"]
+    models = sorted(perm["model"].unique())
+    fig, axes = plt.subplots(len(models), len(settings), figsize=(5 * len(settings), 4.2 * len(models)),
+                             squeeze=False, sharey=True)
+    base = df[df["cond_mode"].notna()]
+    width = 0.35
+    for row, model in enumerate(models):
+        for ax, setting in zip(axes[row], settings):
+            sub = perm[(perm["model"] == model) & (perm["hop_setting"] == setting)]
+            positions = sorted(sub["hop3_pos"].unique())
+            for k, (first, label) in enumerate(((True, "hop1 before hop2"), (False, "hop2 before hop1"))):
+                part = sub[sub["hop1_first"] == first].set_index("hop3_pos").reindex(positions)
+                xs = [i + (k - 0.5) * width for i in range(len(positions))]
+                bars = ax.bar(xs, part["acc"], width, yerr=part["ci95"], capsize=2, label=label)
+                ax.bar_label(bars, fmt="%.2f", fontsize=7, padding=2)
+            refs = base[base["model"] == model]
+            if setting != "all":
+                refs = refs[refs["cond_hop_type"] == setting]
+            for mode, style in (("oracle", "-"), ("oracle_rev", "--"), ("closedbook", ":")):
+                values = refs.loc[refs["cond_mode"] == mode, "correct"]
+                if len(values):
+                    ax.axhline(values.mean(), ls=style, color="gray", lw=1, label=f"{mode} {values.mean():.2f}")
+            n_q = int(sub["n"].max()) if len(sub) else 0
+            ax.set_xticks(range(len(positions)), [str(int(p) + 1) for p in positions])
+            ax.set_xlabel("Position of hop-3 (answer) document (1-indexed)")
+            ax.set_title(f"{setting} (n={n_q})\n{model}", fontsize=8)
+            ax.grid(axis="y", alpha=0.3)
+            ax.legend(fontsize=6, loc="upper left")
+        axes[row][0].set_ylabel("Accuracy (best subspan EM)")
+    fig.tight_layout()
+    _save(fig, out_png)
+    return fig
+
+
+def _save(fig: plt.Figure, out_png: Path | None) -> None:
+    if out_png is None:
+        return
+    out_png.parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(out_png, dpi=150)
+    print(f"plot -> {out_png}")
 
 
 def export_summary(out_path: Path = SUMMARY_PATH) -> Path:

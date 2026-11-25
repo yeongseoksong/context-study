@@ -16,15 +16,73 @@ Lost in the Middle (Liu et al., 2023) 재현: 정답 문서 위치별 정확도�
 | | 실험 | `--dataset` | 조건 | 문항 | 호출 수 / 모델 | Llama-2-13b-chat (vLLM) | llama3.1·qwen3·gemma2 (Ollama) |
 |---|---|---|---|---|---|---|---|
 | 재현 | NQ 20문서 U자 | `20docs` | closed-book, oracle, 정답 위치 1–20 | NQ 1000 (`--limit 1000`) | 22,000 | ✅ U자 재현 (978문항, primacy +0.05, recency +0.11) | ⬜ (100문항만 ✅) |
-| A | MuSiQue 2-hop, 정답 문단 **합침** (U자) | `musique2hop` | closed-book, oracle(합친 1문서), 위치 1–19 | 2-hop 1250 | 26,250 | 🔄 956 + 초과 80 / 26,250 | ⬜ |
-| A | MuSiQue 2-hop, 정답 문단 **나눔** (hop1·hop2 위치 따로) | `musique2hop_split` | oracle(정방향), oracle_rev, 위치 쌍 26개 (아래 표) | 2-hop 1250 (같은 질문) | 36,250 | ⬜ | ⬜ |
-| C-0 | 3-hop 여유 폭 점검: 합친 쪽 | `musique3hop` | closed-book, oracle(합친 1문서) | 3-hop 746 (체인 558 + 합류 188) | 1,492 | ⬜ | ⬜ |
-| C-0 | 3-hop 여유 폭 점검: 나눈 쪽 | `musique3hop_split` | oracle(hop1→2→3), oracle_rev(hop3→2→1) | 3-hop 746 | 2,238 (closed-book 공유) | ⬜ | ⬜ |
-| C-1 | 3-hop 합친 문단 위치 | `musique3hop` + `positions=(0, 9, 17)` | 위치 1, 10, 18 | 3-hop 746 | +2,238 | ⬜ C-0 결과 보고 결정 | ⬜ |
-| C-2 | 3-hop 나눈 문단 배치 | `musique3hop_split` + `placements=THREE_HOP_PLACEMENTS` | 배치 12개 (아래 표) | 3-hop 746 | +8,952 | ⬜ C-0 결과 보고 결정 | ⬜ |
+| A | MuSiQue 2-hop, 정답 문단 **합침** (U자) | `musique2hop` | closed-book, oracle(합친 1문서), 위치 1–19 | 2-hop 1250 | 26,250 | ✅ U자 재현 (1169문항, primacy +0.03, recency +0.23) [그래프](results/litm/plots/u_curve_musique2hop_19docs_q1250_hosted_vllm_meta-llama_Llama-2-13b-chat-hf.png) | ⬜ |
+| A | MuSiQue 2-hop, 정답 문단 **나눔** (hop1·hop2 위치 따로) | `musique2hop_split` | oracle(정방향), oracle_rev, 위치 쌍 26개 (아래 표) | 2-hop 1250 (같은 질문) | 36,250 | ✅ 순서 효과 +0.027 [+0.018, +0.037] (1174문항) [히트맵](results/litm/plots/pair_heatmap_musique2hop_split_20docs_q1250_hosted_vllm_meta-llama_Llama-2-13b-chat-hf.png) | ⬜ |
+| C-0 | 3-hop 여유 폭 점검: 합친 쪽 | `musique3hop` | closed-book, oracle(합친 1문서) | 3-hop 746 (체인 558 + 합류 188) | 1,492 | ✅ closed-book 0.06, oracle 0.64 | ⬜ |
+| C-0 | 3-hop 여유 폭 점검: 나눈 쪽 | `musique3hop_split` | oracle(hop1→2→3), oracle_rev(hop3→2→1) | 3-hop 746 | 2,238 (closed-book 공유) | ✅ oracle 0.61, 역순 0.57 → 여유 폭 충분, C 진행 [기준선](results/litm/plots/baselines_musique_hosted_vllm_meta-llama_Llama-2-13b-chat-hf.png) | ⬜ |
+| C-1 | 3-hop 합친 문단 위치 | | 위치 1, 10, 18 | | | ✖ 제외 (거리 문제는 2-hop에서 답이 나옴) | ✖ |
+| C-2 | 3-hop 나눈 문단, 세 자리 {1,10,20} 순열 | `musique3hop_split` | 순열 6개 (아래 표) | 3-hop 746 | +4,476 | ⬜ | ⬜ |
 | B | 오답을 주장하는 문서 | | | | | ✖ 제외 | ✖ |
 
-C-0에서 3-hop의 나눈 oracle이 0.3 미만이면 위치 효과가 바닥에 깔려 보이지 않는다. 그 경우 C는 2-hop(`musique2hop_split`) 결과로 한정한다.
+C-0 판단 기준은 "3-hop의 나눈 oracle이 0.3 미만이면 C를 2-hop으로 한정"이었다. 결과는 0.61(3hop1 0.65, 3hop2 0.50)이라 C-2를 진행한다. C-1과 원래 배치 12개는 거리 문제가 2-hop에서 "효과 없음"으로 나왔으므로 제외하고, C-2는 순열 6개로 줄였다.
+
+### 그래프
+
+실험별 그래프는 `run.py --analyze-only`가, 실험 간 비교 그래프는 `uv run python scripts/compare_plots.py`가 `results/litm/plots/`에 그린다.
+
+| 그래프 | 내용 |
+|---|---|
+| [NQ U자](results/litm/plots/u_curve_20docs_q1000_hosted_vllm_meta-llama_Llama-2-13b-chat-hf.png) | 재현: 정답 위치 1–20 |
+| [MuSiQue 2-hop U자](results/litm/plots/u_curve_musique2hop_19docs_q1250_hosted_vllm_meta-llama_Llama-2-13b-chat-hf.png) | 합친 정답 문단 위치 1–19. NQ보다 recency가 훨씬 크다 (+0.23) |
+| [2-hop 위치 쌍 히트맵](results/litm/plots/pair_heatmap_musique2hop_split_20docs_q1250_hosted_vllm_meta-llama_Llama-2-13b-chat-hf.png) | hop1 × hop2 위치. hop2(답이 든 문서)가 20번일 때 밝다 |
+| [hop별 위치 효과](results/litm/plots/hop_position_musique2hop_hosted_vllm_meta-llama_Llama-2-13b-chat-hf.png) | hop1만, hop2만 위치를 바꿀 때 + 합친 문단 U자 |
+| [최약 고리 vs 거리](results/litm/plots/weakest_link_musique2hop_hosted_vllm_meta-llama_Llama-2-13b-chat-hf.png) | 배치마다 '가장 안 보이는 근거'의 정확도 vs 실제 정확도, 색 = 거리 |
+| [MuSiQue 기준선](results/litm/plots/baselines_musique_hosted_vllm_meta-llama_Llama-2-13b-chat-hf.png) | closed-book / 합친 oracle / 나눈 oracle 정방향·역순 × 2-hop, 3hop1, 3hop2 |
+
+### A: 2-hop 위치 쌍 26개 (`harness.two_hop_pairs`)
+
+| 묶음 | (hop1, hop2) | 개수 |
+|---|---|---|
+| 격자 | {1, 5, 10, 15, 20} 중 서로 다른 두 자리, 순서 포함 | 20 |
+| 인접 (합친 문단에 가장 가까운 배치) | (1,2) (2,1) (10,11) (11,10) (19,20) (20,19) | 6 |
+
+판정: 순서 효과 = 같은 두 자리에서 (hop1이 앞) − (hop2가 앞). 질문끼리 짝지은 bootstrap 95% CI를 쓴다(`analysis.order_test`).
+그래프: hop1 위치 × hop2 위치 히트맵.
+
+### C-2: 3-hop 세 자리 순열 6개 (`harness.three_hop_permutations`)
+
+2-hop 결과에서 "답이 든 문서(마지막 hop)가 끝에 있으면 정확도가 높다"는 패턴이 나왔다. 그런데 2-hop 설계에서는 답 문서가 끝에 있으면 hop1이 항상 그 앞에 있다. 그래서 "답 문서 위치" 효과와 "추론 순서대로 놓임" 효과를 가를 수 없었다.
+
+3-hop에서 세 자리 {1, 10, 20}의 순열 6개를 모두 쓰면 둘을 가를 수 있다. 자리 집합이 같으므로 근거 간 거리와 "가장 안 보이는 근거"(Weakest Link)는 모든 배치에서 같다. 달라지는 것은 어느 hop이 어느 자리에 있느냐뿐이다.
+
+| hop3(답 문서) 위치 | hop1이 hop2 앞 | hop2가 hop1 앞 |
+|---|---|---|
+| 20 | (1,10,20) 완전 정방향 | (10,1,20) |
+| 10 | (1,20,10) | (20,1,10) |
+| 1 | (10,20,1) | (20,10,1) 완전 역방향 |
+
+판정(`analysis.permutation_test`)은 질문끼리 짝지은 차이와 bootstrap 95% CI로 한다. 전체, 3hop1(체인), 3hop2(합류)로 나눠 본다.
+
+| 비교 | 정의 | 가르는 것 |
+|---|---|---|
+| `answer_at_end` | hop3가 20인 배치 − 나머지 | 답 문서 recency |
+| `hop1_first` | hop1이 hop2 앞인 배치 − 뒤인 배치 | 추론 순서 (앞 두 단계) |
+| `forward_vs_rev` | (1,10,20) − (20,10,1) | 순서 전체 |
+
+그래프: hop3 위치(x) × hop1·hop2 순서(막대)이고, 가로선은 같은 질문 유형의 oracle, 역순 oracle, closed-book이다.
+
+### 그래프
+
+실험별 그래프는 `run.py --analyze-only`가, 실험 간 비교 그래프는 `uv run python scripts/compare_plots.py`가 `results/litm/plots/`에 그린다.
+
+| 그래프 | 내용 |
+|---|---|
+| [NQ U자](results/litm/plots/u_curve_20docs_q1000_hosted_vllm_meta-llama_Llama-2-13b-chat-hf.png) | 재현: 정답 위치 1–20 |
+| [MuSiQue 2-hop U자](results/litm/plots/u_curve_musique2hop_19docs_q1250_hosted_vllm_meta-llama_Llama-2-13b-chat-hf.png) | 합친 정답 문단 위치 1–19. NQ보다 recency가 훨씬 크다 (+0.23) |
+| [2-hop 위치 쌍 히트맵](results/litm/plots/pair_heatmap_musique2hop_split_20docs_q1250_hosted_vllm_meta-llama_Llama-2-13b-chat-hf.png) | hop1 × hop2 위치. hop2(답이 든 문서)가 20번일 때 밝다 |
+| [hop별 위치 효과](results/litm/plots/hop_position_musique2hop_hosted_vllm_meta-llama_Llama-2-13b-chat-hf.png) | hop1만, hop2만 위치를 바꿀 때 + 합친 문단 U자 |
+| [최약 고리 vs 거리](results/litm/plots/weakest_link_musique2hop_hosted_vllm_meta-llama_Llama-2-13b-chat-hf.png) | 배치마다 '가장 안 보이는 근거'의 정확도 vs 실제 정확도, 색 = 거리 |
+| [MuSiQue 기준선](results/litm/plots/baselines_musique_hosted_vllm_meta-llama_Llama-2-13b-chat-hf.png) | closed-book / 합친 oracle / 나눈 oracle 정방향·역순 × 2-hop, 3hop1, 3hop2 |
 
 ### A: 2-hop 위치 쌍 26개 (`harness.two_hop_pairs`)
 

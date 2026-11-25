@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this is
 
-Reproduction of *Lost in the Middle* (Liu et al., 2023) multi-document QA. The U-curve is reproduced on NQ (Llama-2-13b-chat, 1000 questions). Follow-ups: (A) two gold docs = MuSiQue 2-hop with the hop paragraphs placed separately (`musique2hop_split`, built); (C) evidence spread across a multi-hop chain of docs (MuSiQue 3-hop, being designed). A wrong-answer-doc experiment was dropped from the plan. The user communicates in Korean.
+Reproduction of *Lost in the Middle* (Liu et al., 2023) multi-document QA. The U-curve is reproduced on NQ (Llama-2-13b-chat, 1000 questions). Follow-ups: (A) two gold docs = MuSiQue 2-hop with the hop paragraphs placed separately (`musique2hop_split`, built); (C) evidence spread across a multi-hop chain of docs: MuSiQue 3-hop with the 6 permutations of slots {1,10,20} (`musique3hop_split`), which separates answer-doc position from reasoning order. Results so far are written up in `doc/results.md`. A wrong-answer-doc experiment was dropped from the plan. The user communicates in Korean.
 
 ## Layout and data flow
 

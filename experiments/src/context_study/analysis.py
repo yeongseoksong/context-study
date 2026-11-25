@@ -184,3 +184,142 @@ def order_test(df: pd.DataFrame, n_boot: int = 2000, seed: int = 0) -> pd.DataFr
         rows.append({"model": model, "n_q": len(per_q), "n_pairs": len(diffs),
                      "effect": float(per_q.mean()), "lo": float(lo), "hi": float(hi)})
     return pd.DataFrame(rows)
+
+
+# ── 실험 간 비교 (MuSiQue 합친 문단 vs 나눈 문단) ─────────────────────
+def baseline_accuracy(df: pd.DataFrame) -> pd.DataFrame:
+    """MuSiQue 기준선 정확도: (hop 설정, 조건)별 acc·n·ci95. 여러 데이터셋의 결과를 합친 df 를 받는다.
+
+    hop 설정 = "2-hop" / "3hop1"(체인) / "3hop2"(합류).
+    조건 = closed-book / oracle (합친 1문서) / oracle (나눈 문서, hop 순) / oracle (나눈 문서, 역순).
+    """
+    base = df[df["cond_mode"].notna() & df["uid"].str.startswith("musique")].copy()
+    prefix = base["uid"].str.split("/").str[0]  # musique2hop, musique3hop_split ...
+    hops = prefix.str.extract(r"musique(\d)hop")[0].astype(int)
+    if "cond_hop_type" in base:
+        hop_setting = base["cond_hop_type"].where(hops >= 3, "2-hop")
+    else:
+        hop_setting = pd.Series("2-hop", index=base.index)
+
+    labels = []
+    for p, mode in zip(prefix, base["cond_mode"]):
+        split = p.endswith("_split")
+        if mode == "closedbook":
+            labels.append("closed-book")
+        elif mode == "oracle" and not split:
+            labels.append("oracle: merged 1 doc")
+        elif mode == "oracle":
+            labels.append("oracle: split, hop order")
+        else:
+            labels.append("oracle: split, reversed")
+    base = base.assign(hop_setting=hop_setting, condition=labels)
+    out = base.groupby(["model", "hop_setting", "condition"])["correct"].agg(acc="mean", n="count").reset_index()
+    out["ci95"] = [ci95(a, n) for a, n in zip(out["acc"], out["n"])]
+    return out
+
+
+def hop_position_effect(pairs: pd.DataFrame, grid: tuple[int, ...]) -> pd.DataFrame:
+    """정답 2개 실험에서 hop 하나의 위치만 볼 때의 정확도 (나머지 hop 의 위치는 격자 전체에 대해 평균).
+
+    pairs = pair_accuracy() 결과. 격자(grid, 0-indexed) 위의 쌍만 쓴다 (인접 쌍은 격자 밖이라 제외).
+    열: model, hop("hop1 (bridge)" / "hop2 (answer)"), position(0-indexed), acc
+    """
+    on_grid = pairs[pairs["cond_gold_pos"].isin(grid) & pairs["cond_gold_pos2"].isin(grid)]
+    rows = []
+    for model, g in on_grid.groupby("model"):
+        for hop, col in (("hop1 (bridge)", "cond_gold_pos"), ("hop2 (answer)", "cond_gold_pos2")):
+            for pos, h in g.groupby(col):
+                rows.append({"model": model, "hop": hop, "position": int(pos), "acc": float(h["acc"].mean())})
+    return pd.DataFrame(rows)
+
+
+def weakest_link_table(pairs: pd.DataFrame, single_curve: pd.DataFrame) -> pd.DataFrame:
+    """정답 2개 배치마다 '가장 안 보이는 근거'의 보이는 정도를 붙인다 (Weakest Link 가설 검토용).
+
+    보이는 정도 v(p) = 정답 문단 1개(합친 문단)를 위치 p 에 뒀을 때의 정확도 (single_curve = accuracy_by_position).
+    합친 실험은 문서가 하나 적으므로(19개) 나눈 실험의 위치 p 는 min(p, 마지막 위치)로 대응시킨다.
+    열: pairs 의 열 + weakest(두 hop 중 작은 v), distance(이미 있음)
+    """
+    rows = []
+    for model, g in pairs.groupby("model"):
+        curve = single_curve[single_curve["model"] == model].set_index("cond_gold_pos")["acc"]
+        last = int(curve.index.max())
+        weakest = []
+        for a, b in zip(g["cond_gold_pos"], g["cond_gold_pos2"]):
+            va = curve[min(int(a), last)]
+            vb = curve[min(int(b), last)]
+            weakest.append(min(va, vb))
+        rows.append(g.assign(weakest=weakest))
+    return pd.concat(rows, ignore_index=True)
+
+
+# ── 정답 3개 (MuSiQue 3-hop 을 나눈 실험): 세 자리의 순열 ────────────
+def _three_hop_sweep(df: pd.DataFrame) -> pd.DataFrame:
+    """정답 문서 3개 배치 행만, hop 설정 열(hop_setting: 3hop1/3hop2)을 붙여서."""
+    df = _with_gold_pos2(df)
+    sweep = df[df["cond_mode"].isna() & df["cond_gold_pos3"].notna()]
+    return sweep.assign(hop_setting=sweep["cond_hop_type"])
+
+
+def _by_hop_setting(sweep: pd.DataFrame) -> list[tuple[str, pd.DataFrame]]:
+    """전체("all") + 질문 유형별(3hop1 체인, 3hop2 합류)로 나눈 목록."""
+    groups = [("all", sweep)]
+    for setting, g in sweep.groupby("hop_setting"):
+        groups.append((setting, g))
+    return groups
+
+
+def permutation_accuracy(df: pd.DataFrame) -> pd.DataFrame:
+    """3-hop 배치별 정확도. 열: model, hop_setting(all/3hop1/3hop2), hop3_pos(0-indexed), hop1_first, acc, n, ci95.
+
+    세 자리 순열 설계에서 배치 = (hop3(답 문서) 위치) × (hop1 이 hop2 보다 앞인가).
+    """
+    rows = []
+    for setting, g in _by_hop_setting(_three_hop_sweep(df)):
+        g = g.assign(hop1_first=g["cond_gold_pos"] < g["cond_gold_pos2"])
+        keys = ["model", "cond_gold_pos3", "hop1_first"]
+        agg = g.groupby(keys)["correct"].agg(acc="mean", n="count").reset_index()
+        for r in agg.itertuples():
+            rows.append({"model": r.model, "hop_setting": setting, "hop3_pos": int(r.cond_gold_pos3),
+                         "hop1_first": bool(r.hop1_first), "acc": float(r.acc), "n": int(r.n),
+                         "ci95": ci95(r.acc, r.n)})
+    return pd.DataFrame(rows)
+
+
+def permutation_test(df: pd.DataFrame, n_boot: int = 2000, seed: int = 0) -> pd.DataFrame:
+    """3-hop 세 자리 순열 설계의 짝지은 비교. (모델, hop 설정, 비교)마다 한 줄.
+
+    같은 세 자리를 쓰므로 근거 간 거리와 '가장 안 보이는 근거'는 모든 배치에서 같다. 달라지는 것은
+    어느 hop 이 어느 자리에 있느냐뿐이다. 비교 (질문마다 배치 평균의 차이 → 질문 bootstrap 95% CI):
+      answer_at_end : hop3(답 문서)가 맨 뒤 자리인 배치 - 나머지 배치
+      hop1_first    : hop1 이 hop2 보다 앞인 배치 - 뒤인 배치 (추론 순서 중 앞 두 단계)
+      forward_vs_rev: 완전 정방향(hop1<hop2<hop3) - 완전 역방향(hop3<hop2<hop1)
+    """
+    rng = np.random.default_rng(seed)
+    rows = []
+    for setting, g in _by_hop_setting(_three_hop_sweep(df)):
+        for model, h in g.groupby("model"):
+            wide = h.pivot_table(index="cond_q_idx", columns=["cond_gold_pos", "cond_gold_pos2", "cond_gold_pos3"],
+                                 values="correct").dropna()  # 모든 배치를 답한 질문만
+            if wide.empty:
+                continue
+            last = max(max(c) for c in wide.columns)
+            groups: dict[str, tuple[list, list]] = {"answer_at_end": ([], []), "hop1_first": ([], []),
+                                                     "forward_vs_rev": ([], [])}
+            for col in wide.columns:
+                p1, p2, p3 = col
+                groups["answer_at_end"][0 if p3 == last else 1].append(col)
+                groups["hop1_first"][0 if p1 < p2 else 1].append(col)
+                if p1 < p2 < p3:
+                    groups["forward_vs_rev"][0].append(col)
+                elif p1 > p2 > p3:
+                    groups["forward_vs_rev"][1].append(col)
+            for contrast, (yes, no) in groups.items():
+                if not yes or not no:
+                    continue
+                diff = (wide[yes].mean(axis=1) - wide[no].mean(axis=1)).to_numpy()  # 질문별 차이
+                boot = rng.integers(0, len(diff), (n_boot, len(diff)))
+                lo, hi = np.percentile(diff[boot].mean(axis=1), [2.5, 97.5])
+                rows.append({"model": model, "hop_setting": setting, "contrast": contrast, "n_q": len(diff),
+                             "effect": float(diff.mean()), "lo": float(lo), "hi": float(hi)})
+    return pd.DataFrame(rows)
