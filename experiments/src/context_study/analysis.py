@@ -233,24 +233,42 @@ def hop_position_effect(pairs: pd.DataFrame, grid: tuple[int, ...]) -> pd.DataFr
     return pd.DataFrame(rows)
 
 
-def weakest_link_table(pairs: pd.DataFrame, single_curve: pd.DataFrame) -> pd.DataFrame:
-    """정답 2개 배치마다 '가장 안 보이는 근거'의 보이는 정도를 붙인다 (Weakest Link 가설 검토용).
+def packaging_test(merged: pd.DataFrame, separate: pd.DataFrame,
+                   matches: list[tuple[str, int, list[tuple[int, int]]]],
+                   n_boot: int = 2000, seed: int = 0) -> pd.DataFrame:
+    """같은 자리, 다른 포장: 근거를 합친 문서 1개로 둘 때 vs 원본대로 두 문서를 바로 붙여 둘 때. 같은 질문끼리 짝지어 비교.
 
-    보이는 정도 v(p) = 정답 문단 1개(합친 문단)를 위치 p 에 뒀을 때의 정확도 (single_curve = accuracy_by_position).
-    합친 실험은 문서가 하나 적으므로(19개) 나눈 실험의 위치 p 는 min(p, 마지막 위치)로 대응시킨다.
-    열: pairs 의 열 + weakest(두 hop 중 작은 v), distance(이미 있음)
+    merged = 합친 실험(musique2hop) 결과, separate = 원본 문단 실험(musique2hop_split) 결과. 모델이 하나라고 가정.
+    matches = [(이름, 합친 문서 위치, [붙인 두 문서 배치 (hop1, hop2), ...]), ...]  (위치는 0-indexed)
+      붙인 배치가 여럿이면(두 순서) 질문마다 평균 낸다. 이름 "oracle" 은 위치 대신 oracle 조건끼리 비교한다.
+    열: name, n_q, merged_acc, separate_acc, diff(합친 - 붙인), lo, hi
     """
+    rng = np.random.default_rng(seed)
+    merged = _with_gold_pos2(merged)
+    separate = _with_gold_pos2(separate)
     rows = []
-    for model, g in pairs.groupby("model"):
-        curve = single_curve[single_curve["model"] == model].set_index("cond_gold_pos")["acc"]
-        last = int(curve.index.max())
-        weakest = []
-        for a, b in zip(g["cond_gold_pos"], g["cond_gold_pos2"]):
-            va = curve[min(int(a), last)]
-            vb = curve[min(int(b), last)]
-            weakest.append(min(va, vb))
-        rows.append(g.assign(weakest=weakest))
-    return pd.concat(rows, ignore_index=True)
+    for name, merged_pos, pairs in matches:
+        if name == "oracle":
+            a = merged[merged["cond_mode"] == "oracle"].set_index("cond_q_idx")["correct"]
+            parts = [separate[separate["cond_mode"] == "oracle"].set_index("cond_q_idx")["correct"]]
+        else:
+            in_merged = merged["cond_mode"].isna() & (merged["cond_gold_pos"] == merged_pos)
+            a = merged[in_merged].set_index("cond_q_idx")["correct"]
+            parts = []
+            for hop1_pos, hop2_pos in pairs:
+                in_sep = (separate["cond_mode"].isna() & (separate["cond_gold_pos"] == hop1_pos)
+                          & (separate["cond_gold_pos2"] == hop2_pos))
+                parts.append(separate[in_sep].set_index("cond_q_idx")["correct"])
+        joined = pd.concat([a] + parts, axis=1).dropna()  # 두 실험 모두에 남은 질문만
+        merged_q = joined.iloc[:, 0]
+        separate_q = joined.iloc[:, 1:].mean(axis=1)
+        diff = (merged_q - separate_q).to_numpy()
+        boot = rng.integers(0, len(diff), (n_boot, len(diff)))
+        lo, hi = np.percentile(diff[boot].mean(axis=1), [2.5, 97.5])
+        rows.append({"name": name, "n_q": len(diff), "merged_acc": float(merged_q.mean()),
+                     "separate_acc": float(separate_q.mean()), "diff": float(diff.mean()),
+                     "lo": float(lo), "hi": float(hi)})
+    return pd.DataFrame(rows)
 
 
 # ── 정답 3개 (MuSiQue 3-hop 을 나눈 실험): 세 자리의 순열 ────────────

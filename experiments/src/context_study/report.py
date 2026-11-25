@@ -143,24 +143,29 @@ def plot_hop_position_effect(effect: pd.DataFrame, single_curve: pd.DataFrame, o
     return fig
 
 
-def plot_weakest_link(table: pd.DataFrame, out_png: Path | None = None) -> plt.Figure:
-    """정답 2개 배치마다 점 하나: x = 가장 안 보이는 근거의 보이는 정도, y = 실제 정확도, 색 = 근거 간 거리.
+def plot_packaging(table: pd.DataFrame, title: str, out_png: Path | None = None) -> plt.Figure:
+    """같은 자리, 다른 포장: 합친 문서 1개 vs 붙인 두 문서의 정확도 막대 + 막대 위에 짝지은 차이 [95% CI].
 
-    Weakest Link 가설이 맞으면 점들이 거리와 상관없이 한 줄에 놓인다. table = analysis.weakest_link_table().
-    점 옆 숫자 = (hop1, hop2) 위치 (1-indexed).
+    table = analysis.packaging_test() 결과 (행 순서대로 x 축).
     """
-    models = sorted(table["model"].unique())
-    fig, axes = plt.subplots(1, len(models), figsize=(6.5 * len(models), 5), squeeze=False)
-    for ax, model in zip(axes[0], models):
-        g = table[table["model"] == model]
-        points = ax.scatter(g["weakest"], g["acc"], c=g["distance"], cmap="viridis", s=40)
-        for x, y, a, b in zip(g["weakest"], g["acc"], g["cond_gold_pos"], g["cond_gold_pos2"]):
-            ax.annotate(f"{int(a) + 1},{int(b) + 1}", (x, y), fontsize=6, xytext=(3, 2), textcoords="offset points")
-        ax.set_xlabel("Weakest link: accuracy of the less visible position (merged 1-doc curve)")
-        ax.set_ylabel("Accuracy with the two hops as separate docs")
-        ax.set_title(f"Weakest link vs distance (2-hop)\n{model}", fontsize=9)
-        ax.grid(alpha=0.3)
-        fig.colorbar(points, ax=ax, label="Distance between the two hop documents")
+    fig, ax = plt.subplots(figsize=(7, 4.5))
+    xs = list(range(len(table)))
+    width = 0.38
+    merged_bars = ax.bar([x - width / 2 for x in xs], table["merged_acc"], width, label="merged: 1 doc (hops joined)")
+    sep_bars = ax.bar([x + width / 2 for x in xs], table["separate_acc"], width,
+                      label="separate: 2 adjacent docs (avg of both orders)")
+    ax.bar_label(merged_bars, fmt="%.2f", fontsize=7, padding=2)
+    ax.bar_label(sep_bars, fmt="%.2f", fontsize=7, padding=2)
+    for x, r in zip(xs, table.itertuples()):
+        top = max(r.merged_acc, r.separate_acc) + 0.06
+        ax.text(x, top, f"diff {r.diff:+.3f}\n[{r.lo:+.3f}, {r.hi:+.3f}]", ha="center", fontsize=7)
+    ax.set_xticks(xs, list(table["name"]))
+    ax.set_ylim(0, 1)
+    ax.set_ylabel("Accuracy (best subspan EM)")
+    ax.set_title(f"Same position, different packaging (paired by question, n={int(table['n_q'].min())})\n{title}",
+                 fontsize=9)
+    ax.legend(fontsize=7, loc="upper left")
+    ax.grid(axis="y", alpha=0.3)
     fig.tight_layout()
     _save(fig, out_png)
     return fig

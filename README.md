@@ -38,7 +38,7 @@ C-0 판단 기준은 "3-hop의 원본 oracle이 0.3 미만이면 C를 2-hop으�
 | [MuSiQue 2-hop U자](results/litm/plots/u_curve_musique2hop_19docs_q1250_hosted_vllm_meta-llama_Llama-2-13b-chat-hf.png) | 합친 정답 문단 위치 1–19. NQ보다 recency가 훨씬 크다 (+0.23) |
 | [2-hop 위치 쌍 히트맵](results/litm/plots/pair_heatmap_musique2hop_split_20docs_q1250_hosted_vllm_meta-llama_Llama-2-13b-chat-hf.png) | hop1 × hop2 위치. hop2(답이 든 문서)가 20번일 때 밝다 |
 | [hop별 위치 효과](results/litm/plots/hop_position_musique2hop_hosted_vllm_meta-llama_Llama-2-13b-chat-hf.png) | hop1만, hop2만 위치를 바꿀 때 + 합친 문단 U자 |
-| [최약 고리 vs 거리](results/litm/plots/weakest_link_musique2hop_hosted_vllm_meta-llama_Llama-2-13b-chat-hf.png) | 배치마다 '가장 안 보이는 근거'의 정확도 vs 실제 정확도, 색 = 거리 |
+| [같은 자리, 다른 포장](results/litm/plots/packaging_musique2hop_hosted_vllm_meta-llama_Llama-2-13b-chat-hf.png) | 합친 문서 1개 vs 바로 붙인 원본 두 문서, 맨 앞·가운데·맨 끝·oracle. 차이는 맨 끝에서만 크다 (+0.13) |
 | [MuSiQue 기준선](results/litm/plots/baselines_musique_hosted_vllm_meta-llama_Llama-2-13b-chat-hf.png) | closed-book / 합친 oracle / 원본 oracle 정방향·역순 × 2-hop, 3hop1, 3hop2 |
 | [3-hop 순열](results/litm/plots/permutations_musique3hop_split_20docs_q746_hosted_vllm_meta-llama_Llama-2-13b-chat-hf.png) | hop3(답 문서) 위치 × hop1·hop2 순서. 답 문서가 20번일 때만 높다 |
 
@@ -73,43 +73,6 @@ C-0 판단 기준은 "3-hop의 원본 oracle이 0.3 미만이면 C를 2-hop으�
 | `forward_vs_rev` | (1,10,20) − (20,10,1) | 순서 전체 |
 
 그래프: hop3 위치(x) × hop1·hop2 순서(막대)이고, 가로선은 같은 질문 유형의 oracle, 역순 oracle, closed-book이다.
-
-### 그래프
-
-실험별 그래프는 `run.py --analyze-only`가, 실험 간 비교 그래프는 `uv run python scripts/compare_plots.py`가 `results/litm/plots/`에 그린다.
-
-| 그래프 | 내용 |
-|---|---|
-| [NQ U자](results/litm/plots/u_curve_20docs_q1000_hosted_vllm_meta-llama_Llama-2-13b-chat-hf.png) | 재현: 정답 위치 1–20 |
-| [MuSiQue 2-hop U자](results/litm/plots/u_curve_musique2hop_19docs_q1250_hosted_vllm_meta-llama_Llama-2-13b-chat-hf.png) | 합친 정답 문단 위치 1–19. NQ보다 recency가 훨씬 크다 (+0.23) |
-| [2-hop 위치 쌍 히트맵](results/litm/plots/pair_heatmap_musique2hop_split_20docs_q1250_hosted_vllm_meta-llama_Llama-2-13b-chat-hf.png) | hop1 × hop2 위치. hop2(답이 든 문서)가 20번일 때 밝다 |
-| [hop별 위치 효과](results/litm/plots/hop_position_musique2hop_hosted_vllm_meta-llama_Llama-2-13b-chat-hf.png) | hop1만, hop2만 위치를 바꿀 때 + 합친 문단 U자 |
-| [최약 고리 vs 거리](results/litm/plots/weakest_link_musique2hop_hosted_vllm_meta-llama_Llama-2-13b-chat-hf.png) | 배치마다 '가장 안 보이는 근거'의 정확도 vs 실제 정확도, 색 = 거리 |
-| [MuSiQue 기준선](results/litm/plots/baselines_musique_hosted_vllm_meta-llama_Llama-2-13b-chat-hf.png) | closed-book / 합친 oracle / 원본 oracle 정방향·역순 × 2-hop, 3hop1, 3hop2 |
-
-### A: 2-hop 위치 쌍 26개 (`harness.two_hop_pairs`)
-
-| 묶음 | (hop1, hop2) | 개수 |
-|---|---|---|
-| 격자 | {1, 5, 10, 15, 20} 중 서로 다른 두 자리, 순서 포함 | 20 |
-| 인접 (합친 문단에 가장 가까운 배치) | (1,2) (2,1) (10,11) (11,10) (19,20) (20,19) | 6 |
-
-판정: 순서 효과 = 같은 두 자리에서 (hop1이 앞) − (hop2가 앞). 질문끼리 짝지은 bootstrap 95% CI를 쓴다(`analysis.order_test`).
-그래프: hop1 위치 × hop2 위치 히트맵.
-
-### C: 3-hop 배치 12개 (`harness.THREE_HOP_PLACEMENTS`)
-
-선행 연구가 충돌한다. Baker et al. 2024는 근거 사이 **거리**가 중요하다고 보고, Weakest Link(ACL 2026, MuSiQue)는 **가장 안 보이는 근거의 절대 위치**만 중요하다고 본다. 아래 배치는 두 가설이 서로 다른 결과를 예측하도록 골랐다.
-
-| 묶음 | (hop1, hop2, hop3) | 거리 | 가장 안 보이는 근거 | 무엇을 가르나 |
-|---|---|---|---|---|
-| 붙여서 | (1,2,3) (9,10,11) (18,19,20) | 작음 | 처음 / **가운데** / 끝 | 붙어 있어도 가운데면 떨어지나 |
-| 양 끝 | (1,2,20) (1,19,20) | **큼** | 처음·끝 | **(1,2,20) vs (9,10,11)**: 거리 가설이 맞으면 (9,10,11)이, 최약 고리 가설이 맞으면 (1,2,20)이 높다 |
-| 퍼뜨려서 | (1,10,20) | 큼 | 가운데 | |
-| 가운데 한 개 | (10,1,20) (1,20,10) + (1,10,20) | 큼 | hop k만 가운데 | 어느 hop이 가운데 있을 때 가장 크게 떨어지나 |
-| 역순 | (3,2,1) (11,10,9) (20,19,18) (20,10,1) | 같음 | 같음 | 추론 순서 효과 |
-
-분석은 3hop1(체인)과 3hop2(합류)를 나눠서 한다(`cond_hop_type`). 합류형은 hop1과 hop2가 서로 독립이라 순서 효과가 작을 것으로 예측한다.
 
 ## 구조
 ```
