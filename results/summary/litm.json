@@ -1,7 +1,7 @@
 {
   "experiment": "lost-in-the-middle",
   "metric": "best_subspan_em",
-  "generated_at": "2026-12-08T09:59:06+00:00",
+  "generated_at": "2026-12-08T10:01:54+00:00",
   "rows": [
     {
       "dataset": "litm",

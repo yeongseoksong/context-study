@@ -65,9 +65,15 @@ def main() -> None:
         ("end (19 / 19-20)", 18, [(18, 19), (19, 18)]),
         ("oracle", -1, []),
     ]
-    packaging = packaging_test(frames["musique2hop"], frames["musique2hop_split"], matches)
-    print("\n== 같은 자리, 다른 포장 (합친 - 붙인, 질문끼리 짝지은 차이 [95% CI])")
-    print(packaging.round(3).to_string(index=False))
+    # packaging_test 는 모델 하나를 가정 (질문 번호로 짝지음) → 모델마다 따로 부른다
+    for r in runs:
+        merged = frames["musique2hop"]
+        separate = frames["musique2hop_split"]
+        merged_one = merged[merged["model"] == r.model]
+        separate_one = separate[separate["model"] == r.model]
+        packaging = packaging_test(merged_one, separate_one, matches)
+        print(f"\n== 같은 자리, 다른 포장 [{r.model}] (합친 - 붙인, 질문끼리 짝지은 차이 [95% CI])")
+        print(packaging.round(3).to_string(index=False))
 
 
 if __name__ == "__main__":
