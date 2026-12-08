@@ -1,7 +1,18 @@
 # :22222 하나로 받아서 경로 prefix로 분배 (prefix는 떼고 전달)
-#   http://<host>:22222/llama2/v1/chat/completions → vllm-llama2-*:8000/v1/chat/completions
+#   http://<host>:22222/llama31/v1/chat/completions → vllm-llama31-*:8000/v1/chat/completions
+#   http://<host>:22222/llama2/v1/chat/completions  → vllm-llama2-*:8000/v1/chat/completions
+# 진행 중 요청이 적은 쪽으로 보내고, 한쪽이 죽으면 30초간 제외.
+# 꺼져 있는 컨테이너(예: profile 로 끈 Llama-2)는 요청 때 연결 실패로 502 가 나고, 다른 경로에는 영향 없음.
 :80 {
-	# vLLM Llama-2-13b-chat 3개 (GPU 0+1, 2+6, 5+7): 진행 중 요청이 적은 쪽으로. 한쪽이 죽으면 30초간 제외
+	# vLLM Llama-3.1-8B-Instruct 6개 (GPU 0, 1, 2, 5, 6, 7)
+	handle_path /llama31/* {
+		reverse_proxy vllm-llama31-a:8000 vllm-llama31-b:8000 vllm-llama31-c:8000 vllm-llama31-d:8000 vllm-llama31-e:8000 vllm-llama31-f:8000 {
+			lb_policy least_conn
+			lb_try_duration 10s
+			fail_duration 30s
+		}
+	}
+	# vLLM Llama-2-13b-chat 3개 (GPU 0+1, 2+6, 5+7). compose profile "llama2" 로 켰을 때만 동작
 	handle_path /llama2/* {
 		reverse_proxy vllm-llama2-a:8000 vllm-llama2-b:8000 vllm-llama2-c:8000 {
 			lb_policy least_conn
@@ -10,6 +21,6 @@
 		}
 	}
 	handle {
-		respond "use /llama2 (see server/docker-compose.yaml)" 404
+		respond "use /llama31 or /llama2 (see server/docker-compose.yaml)" 404
 	}
 }

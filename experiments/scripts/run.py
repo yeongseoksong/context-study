@@ -2,7 +2,7 @@
 
 실행 (experiments/ 에서):
   # 내 PC (터널 scripts/tunnel.sh 필요)
-  uv run python scripts/run.py                                   # 기본: 20문서 U자 × llama2-13b-chat (vLLM)
+  uv run python scripts/run.py                                   # 기본: 20문서 U자 × llama3.1-8b-instruct (vLLM)
   # 연구실 서버에서 직접
   uv run python scripts/run.py --api http://localhost:22222 --limit 500
   # 모델/데이터셋 고르기
@@ -38,7 +38,11 @@ DATASETS: dict[str, Dataset] = {
 
 # ── 모델 ──────────────────────────────────────────────────────────────
 MODELS: dict[str, Model] = {
-    # vLLM (현재 서버 구성: GPU 0+1, 2+6, 5+7 → Caddy /llama2). 논문과 같은 조건: fp16, 기본 시스템 프롬프트, 4096 초과 skip
+    # vLLM Llama-3.1-8B-Instruct (현재 서버 구성: GPU 0,1,2,5,6,7 한 장씩 6개 → Caddy /llama31).
+    #   시스템 프롬프트 없음 (공식 채팅 템플릿만), fp16, 컨텍스트 8192. 6개 복제본이라 동시 요청을 늘림
+    "llama3.1-8b-instruct": Vllm(route="/llama31/v1", offline_id="meta-llama/Llama-3.1-8B-Instruct", concurrency=60),
+    # vLLM Llama-2-13b-chat (GPU 0+1, 2+6, 5+7 → Caddy /llama2). 서버에서 profile llama2 로 켰을 때만 동작
+    #   논문과 같은 조건: fp16, 기본 시스템 프롬프트, 4096 초과 skip
     "llama2-13b-chat": Vllm(route="/llama2/v1", offline_id="meta-llama/Llama-2-13b-chat-hf",
                             system=LLAMA2_CHAT_SYSTEM_PROMPT),
     # Ollama (예전 서버 구성 /g5 /g6 /g7, 지금은 서버에 없음 → 기존 결과 분석용: --analyze-only)
@@ -47,7 +51,7 @@ MODELS: dict[str, Model] = {
     "gemma2:9b": Ollama("gemma2:9b", route="/g7"),
 }
 
-DEFAULT_MODELS = ["llama2-13b-chat"]
+DEFAULT_MODELS = ["llama3.1-8b-instruct"]  # 지금 서버에 떠 있는 모델
 
 if __name__ == "__main__":
     import matplotlib
