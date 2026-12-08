@@ -61,5 +61,8 @@ async def check_setup(model: str, long_docs: int = 30, **kw: Any) -> None:
           f"ratio={ratio:.2f} out={out[:60]!r}")
     if not out.strip():
         raise RuntimeError("empty output -> thinking model? pass think=False")
+    if "<think>" in out:
+        # 추론 내용이 답변에 섞이면 best_subspan_em 이 추론 속 단어로 정답 처리할 수 있음
+        raise RuntimeError("output contains <think> -> disable thinking (vLLM: chat_template_kwargs enable_thinking=False)")
     if ratio < long_docs / 10 * 0.83:
         raise RuntimeError("long prompt truncated -> raise num_ctx")

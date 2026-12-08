@@ -45,13 +45,20 @@ MODELS: dict[str, Model] = {
     #   논문과 같은 조건: fp16, 기본 시스템 프롬프트, 4096 초과 skip
     "llama2-13b-chat": Vllm(route="/llama2/v1", offline_id="meta-llama/Llama-2-13b-chat-hf",
                             system=LLAMA2_CHAT_SYSTEM_PROMPT),
+    # vLLM Qwen 두 세대 (profile qwen: Qwen2.5-7B GPU 0,1,2 / Qwen3-8B GPU 5,6,7, 한 장씩 3개씩 → Caddy /qwen25, /qwen3).
+    #   Llama-2 → Llama-3.1 처럼 같은 계열의 구·신세대 쌍. 시스템 프롬프트는 주지 않음
+    #   (Qwen2.5 템플릿은 이때 "You are Qwen, created by Alibaba Cloud..." 를 자동으로 넣음). fp16, 컨텍스트 8192
+    "qwen2.5-7b-instruct": Vllm(route="/qwen25/v1", offline_id="Qwen/Qwen2.5-7B-Instruct", concurrency=30),
+    #   Qwen3 는 thinking 을 꺼야 함. 켜져 있으면 100토큰을 추론에 다 써서 답이 비거나 <think> 가 섞임
+    "qwen3-8b": Vllm(route="/qwen3/v1", offline_id="Qwen/Qwen3-8B", concurrency=30,
+                     extra_body={"chat_template_kwargs": {"enable_thinking": False}}),
     # Ollama (예전 서버 구성 /g5 /g6 /g7, 지금은 서버에 없음 → 기존 결과 분석용: --analyze-only)
     "llama3.1:8b": Ollama("llama3.1:8b", route="/g5"),
     "qwen3:8b": Ollama("qwen3:8b", route="/g6", think=False),
     "gemma2:9b": Ollama("gemma2:9b", route="/g7"),
 }
 
-DEFAULT_MODELS = ["llama3.1-8b-instruct"]  # 지금 서버에 떠 있는 모델
+DEFAULT_MODELS = ["qwen2.5-7b-instruct", "qwen3-8b"]  # 지금 서버에 떠 있는 모델 (profile qwen)
 
 if __name__ == "__main__":
     import matplotlib

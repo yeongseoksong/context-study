@@ -295,6 +295,7 @@ class Vllm:
     system: str | None = None        # system 메시지 (Llama-2 chat: 논문 기본 시스템 프롬프트)
     concurrency: int = 30            # 초과분은 vLLM 대기열에서 기다림
     timeout: float = 300             # 대기열 시간 포함
+    extra_body: dict | None = None   # 요청 본문에 그대로 붙일 값. Qwen3: {"chat_template_kwargs": {"enable_thinking": False}}
 
     def resolve(self, api: str, offline: bool = False) -> ModelRun:
         base = api + self.route
@@ -305,6 +306,8 @@ class Vllm:
         kw: dict = {"api_base": base, "timeout": self.timeout}
         if self.system:
             kw["system"] = self.system
+        if self.extra_body:
+            kw["extra_body"] = self.extra_body  # LiteLLM 이 OpenAI 요청 본문에 합쳐 보냄
         return ModelRun(f"hosted_vllm/{served}", kw, self.concurrency)
 
 

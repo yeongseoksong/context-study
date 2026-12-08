@@ -1,5 +1,5 @@
 # 연구실 서버 compose. 서버에서는 git 클론(/raid/session/ys/context-study/server)에서 바로 실행한다.
-# 외부 포트는 Caddy 22222 하나: /llama31 → Llama-3.1-8B vLLM 6개, /llama2 → Llama-2 vLLM 3개 (Caddyfile). 다른 포트는 밖에 안 염.
+# 외부 포트는 Caddy 22222 하나: /llama31 → Llama-3.1-8B 6개, /llama2 → Llama-2-13B 3개, /qwen25 → Qwen2.5-7B 3개, /qwen3 → Qwen3-8B 3개 (Caddyfile).
 #   반영 (서버): cd /raid/session/ys/context-study && git pull && cd server
 #               docker compose up -d --remove-orphans && docker compose restart caddy
 #     (Caddyfile은 파일 마운트라 내용만 바뀌면 compose up이 caddy를 다시 만들지 않음 → restart로 다시 읽힘)
@@ -7,10 +7,13 @@
 #   GPU ↔ 모델 매핑은 세 곳: 아래 서비스, Caddyfile, 스크립트 MODELS(experiments/scripts/run.py). 같이 바꿀 것.
 #   GPU 3·4 는 다른 연구실 사람이 사용 중 → 쓰지 않음.
 #
-# 현재 구성 (2026-12): Llama-3.1-8B-Instruct 6개가 GPU 0,1,2,5,6,7 을 한 장씩 사용 (기본으로 뜸).
-#   Llama-2-13b-chat 3개는 같은 GPU를 쓰므로 profile "llama2" 로 꺼 둠. 두 모델을 동시에 띄울 수 없다.
-#   Llama-2 로 되돌리기: docker compose rm -sf vllm-llama31-a vllm-llama31-b vllm-llama31-c vllm-llama31-d vllm-llama31-e vllm-llama31-f
-#                        docker compose --profile llama2 up -d vllm-llama2-a vllm-llama2-b vllm-llama2-c
+# 모델 세 종류가 모두 GPU 0,1,2,5,6,7 을 쓰므로 한 번에 하나만 띄운다. 각각 profile 로 묶어서, 기본 up 은 caddy 만 띄움.
+#   profile llama31 : Llama-3.1-8B-Instruct, GPU 한 장씩 6개
+#   profile llama2  : Llama-2-13b-chat,      GPU 두 장씩 3개 (0+1, 2+6, 5+7)
+#   profile qwen    : Qwen2.5-7B-Instruct GPU 0,1,2 + Qwen3-8B GPU 5,6,7, 한 장씩 3개씩 (두 모델이 동시에 돎)
+#   모델 바꾸기 (예: → qwen):
+#     docker compose --profile llama31 --profile llama2 down     # 떠 있는 vLLM 정리 (caddy 도 내려감)
+#     docker compose --profile qwen up -d && docker compose restart caddy
 name: compose                             # 프로젝트 이름 고정: 어느 폴더에서 실행해도 기존 컨테이너를 이어받음
 
 # 모든 vLLM 컨테이너 공통. V100 은 bf16 미지원 → --dtype half.
@@ -38,6 +41,7 @@ x-vllm-base: &vllm-base
 #   --max-model-len 8192: 모델은 128k 까지 되지만 실험 프롬프트는 20문서 약 4~6k 토큰. 짧게 잡아 동시 처리 수를 늘림.
 x-vllm-llama31: &vllm-llama31
   <<: *vllm-base
+  profiles: ["llama31"]
   command:
     - --model=meta-llama/Llama-3.1-8B-Instruct
     # 대표 이름 = HF 모델 ID (/v1/models 의 id) → 클라이언트가 결과 파일 이름으로 씀. 별칭 llama3.1-8b-instruct 도 허용
@@ -55,7 +59,7 @@ x-vllm-llama31: &vllm-llama31
 #         채팅 템플릿은 공식 토크나이저에 내장 (= 논문 format_chat_prompt 형식).
 x-vllm-llama2: &vllm-llama2
   <<: *vllm-base
-  profiles: ["llama2"]                    # 기본으로는 안 뜸 (GPU 를 Llama-3.1 이 쓰는 중). --profile llama2 로 켬
+  profiles: ["llama2"]
   command:
     - --model=${VLLM_MODEL:-meta-llama/Llama-2-13b-chat-hf}
     - --served-model-name
@@ -66,8 +70,40 @@ x-vllm-llama2: &vllm-llama2
     - --tensor-parallel-size=2
     - --gpu-memory-utilization=0.90
 
+# Qwen 두 세대 (profile qwen). Llama-2 → Llama-3.1 처럼 같은 계열의 구·신세대 쌍으로, 위치 효과가 세대에 따라 바뀌는지 본다.
+#   둘 다 gated 아님 (Apache 2.0) → 라이선스 동의 불필요. 7~8B fp16 = 가중치 15~16GB → GPU 한 장씩.
+#   채팅 템플릿은 공식 토크나이저 내장. Qwen2.5 는 시스템 메시지가 없으면 "You are Qwen, created by Alibaba Cloud..." 를 자동으로 넣음.
+#   Qwen3 는 thinking 모델 → 클라이언트가 요청마다 chat_template_kwargs.enable_thinking=false 를 보냄 (run.py MODELS).
+#   V100 은 bf16 미지원 → fp16. bf16 으로 학습된 모델이라 깨진 출력("!!!!")이 날 수 있으니 스모크 테스트에서 답변을 눈으로 확인.
+#   --max-model-len 8192: 두 모델 모두 32k 까지 되지만 실험 프롬프트는 6k 이하.
+x-vllm-qwen25: &vllm-qwen25
+  <<: *vllm-base
+  profiles: ["qwen"]
+  command:
+    - --model=Qwen/Qwen2.5-7B-Instruct
+    - --served-model-name
+    - Qwen/Qwen2.5-7B-Instruct
+    - qwen2.5-7b-instruct
+    - --dtype=half
+    - --max-model-len=8192
+    - --tensor-parallel-size=1
+    - --gpu-memory-utilization=0.90
+
+x-vllm-qwen3: &vllm-qwen3
+  <<: *vllm-base
+  profiles: ["qwen"]
+  command:
+    - --model=Qwen/Qwen3-8B
+    - --served-model-name
+    - Qwen/Qwen3-8B
+    - qwen3-8b
+    - --dtype=half
+    - --max-model-len=8192
+    - --tensor-parallel-size=1
+    - --gpu-memory-utilization=0.90
+
 services:
-  # ── Llama-3.1-8B-Instruct: GPU 한 장씩 6개 ─────────────────────────
+  # ── Llama-3.1-8B-Instruct: GPU 한 장씩 6개 (profile llama31) ────────
   vllm-llama31-a:
     <<: *vllm-llama31
     container_name: vllm-llama31-a
@@ -93,7 +129,7 @@ services:
     container_name: vllm-llama31-f
     deploy: {resources: {reservations: {devices: [{driver: nvidia, device_ids: ["7"], capabilities: [gpu]}]}}}
 
-  # ── Llama-2-13b-chat: GPU 두 장씩 3개 (profile llama2, 기본 꺼짐) ──
+  # ── Llama-2-13b-chat: GPU 두 장씩 3개 (profile llama2) ──────────────
   vllm-llama2-a:                          # GPU 0+1
     <<: *vllm-llama2
     container_name: vllm-llama2-a
@@ -106,6 +142,32 @@ services:
     <<: *vllm-llama2
     container_name: vllm-llama2-c
     deploy: {resources: {reservations: {devices: [{driver: nvidia, device_ids: ["5", "7"], capabilities: [gpu]}]}}}
+
+  # ── Qwen (profile qwen): Qwen2.5-7B GPU 0,1,2 / Qwen3-8B GPU 5,6,7 ──
+  vllm-qwen25-a:
+    <<: *vllm-qwen25
+    container_name: vllm-qwen25-a
+    deploy: {resources: {reservations: {devices: [{driver: nvidia, device_ids: ["0"], capabilities: [gpu]}]}}}
+  vllm-qwen25-b:
+    <<: *vllm-qwen25
+    container_name: vllm-qwen25-b
+    deploy: {resources: {reservations: {devices: [{driver: nvidia, device_ids: ["1"], capabilities: [gpu]}]}}}
+  vllm-qwen25-c:
+    <<: *vllm-qwen25
+    container_name: vllm-qwen25-c
+    deploy: {resources: {reservations: {devices: [{driver: nvidia, device_ids: ["2"], capabilities: [gpu]}]}}}
+  vllm-qwen3-a:
+    <<: *vllm-qwen3
+    container_name: vllm-qwen3-a
+    deploy: {resources: {reservations: {devices: [{driver: nvidia, device_ids: ["5"], capabilities: [gpu]}]}}}
+  vllm-qwen3-b:
+    <<: *vllm-qwen3
+    container_name: vllm-qwen3-b
+    deploy: {resources: {reservations: {devices: [{driver: nvidia, device_ids: ["6"], capabilities: [gpu]}]}}}
+  vllm-qwen3-c:
+    <<: *vllm-qwen3
+    container_name: vllm-qwen3-c
+    deploy: {resources: {reservations: {devices: [{driver: nvidia, device_ids: ["7"], capabilities: [gpu]}]}}}
 
   caddy:
     image: caddy:2
