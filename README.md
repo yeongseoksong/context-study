@@ -15,16 +15,16 @@ Lost in the Middle (Liu et al., 2023) 재현: 정답 문서 위치별 정확도�
 
 ### 실험 목록
 
-| | 실험 | `--dataset` | 조건 | 문항 | 호출 수 / 모델 | Llama-2-13b-chat (vLLM) | Llama-3.1-8B-Instruct (vLLM) | llama3.1·qwen3·gemma2 (Ollama) |
-|---|---|---|---|---|---|---|---|---|
-| 재현 | NQ 20문서 U자 | `20docs` | closed-book, oracle, 정답 위치 1–20 | NQ 1000 (`--limit 1000`) | 22,000 | ✅ U자 재현 (978문항, primacy +0.05, recency +0.11) | ✅ primacy만 (1000문항, primacy +0.05, recency −0.02) [그래프](results/litm/plots/u_curve_20docs_q1000_hosted_vllm_meta-llama_Llama-3.1-8B-Instruct+hosted_vllm_meta-llama_Llama-2-13b-chat-hf.png) | ⬜ (100문항만 ✅) |
-| A | MuSiQue 2-hop, 정답 문단 **합침** (U자) | `musique2hop` | closed-book, oracle(합친 1문서), 위치 1–19 | 2-hop 1250 | 26,250 | ✅ U자 재현 (1169문항, primacy +0.03, recency +0.23) | ✅ recency만, 작음 (1250문항, primacy −0.05, recency +0.03) [그래프](results/litm/plots/u_curve_musique2hop_19docs_q1250_hosted_vllm_meta-llama_Llama-3.1-8B-Instruct+hosted_vllm_meta-llama_Llama-2-13b-chat-hf.png) | ⬜ |
-| A | MuSiQue 2-hop, 정답 문단 **원본대로 2개** (hop1·hop2 위치 따로) | `musique2hop_split` | oracle(정방향), oracle_rev, 위치 쌍 26개 (아래 표) | 2-hop 1250 (같은 질문) | 36,250 | ✅ 순서 효과 +0.027 [+0.018, +0.037] (1174문항) | ✅ 순서 효과 −0.013 [−0.025, −0.002], 답 문서가 20번이면 오히려 낮음 [히트맵](results/litm/plots/pair_heatmap_musique2hop_split_20docs_q1250_hosted_vllm_meta-llama_Llama-3.1-8B-Instruct+hosted_vllm_meta-llama_Llama-2-13b-chat-hf.png) | ⬜ |
-| C-0 | 3-hop 여유 폭 점검: 합친 쪽 | `musique3hop` | closed-book, oracle(합친 1문서) | 3-hop 746 (체인 558 + 합류 188) | 1,492 | ✅ closed-book 0.06, oracle 0.64 | ✅ closed-book 0.08, oracle 0.67 | ⬜ |
-| C-0 | 3-hop 여유 폭 점검: 원본 문단 쪽 | `musique3hop_split` | oracle(hop1→2→3), oracle_rev(hop3→2→1) | 3-hop 746 | 2,238 (closed-book 공유) | ✅ oracle 0.61, 역순 0.57 → 여유 폭 충분, C 진행 | ✅ oracle 0.65, 역순 0.65 [기준선](results/litm/plots/baselines_musique_hosted_vllm_meta-llama_Llama-3.1-8B-Instruct+hosted_vllm_meta-llama_Llama-2-13b-chat-hf.png) | ⬜ |
-| C-1 | 3-hop 합친 문단 위치 | | 위치 1, 10, 18 | | | ✖ 제외 (거리 문제는 2-hop에서 답이 나옴) | ✖ | ✖ |
-| C-2 | 3-hop 원본 문단, 세 자리 {1,10,20} 순열 | `musique3hop_split` | 순열 6개 (아래 표) | 3-hop 746 | +4,476 | ✅ 답 문서 맨 뒤 +0.146 [+0.119, +0.172], 추론 순서 −0.010 (효과 없음), 636문항 | ✅ 답 문서 맨 뒤 **−0.059** [−0.082, −0.035], 추론 순서 −0.013 (효과 없음), 746문항 [그래프](results/litm/plots/permutations_musique3hop_split_20docs_q746_hosted_vllm_meta-llama_Llama-3.1-8B-Instruct+hosted_vllm_meta-llama_Llama-2-13b-chat-hf.png) | ⬜ |
-| B | 오답을 주장하는 문서 | | | | | ✖ 제외 | ✖ | ✖ |
+| | 실험 | `--dataset` | 조건 | 문항 | 호출 수 / 모델 | Llama-2-13b-chat (vLLM) | Llama-3.1-8B-Instruct (vLLM) | Qwen2.5-7B-Instruct (vLLM) | Qwen3-8B (vLLM) | llama3.1·qwen3·gemma2 (Ollama) |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 재현 | NQ 20문서 U자 | `20docs` | closed-book, oracle, 정답 위치 1–20 | NQ 1000 (`--limit 1000`) | 22,000 | ✅ U자 재현 (978문항, primacy +0.05, recency +0.11) | ✅ primacy만 (1000문항, primacy +0.05, recency −0.02) [그래프](results/litm/plots/u_curve_20docs_q1000_hosted_vllm_meta-llama_Llama-3.1-8B-Instruct+hosted_vllm_meta-llama_Llama-2-13b-chat-hf.png) | ✅ U자 (primacy +0.07, recency +0.03) | ✅ primacy만 (primacy +0.07, recency −0.01) | ⬜ (100문항만 ✅)  |
+| A | MuSiQue 2-hop, 정답 문단 **합침** (U자) | `musique2hop` | closed-book, oracle(합친 1문서), 위치 1–19 | 2-hop 1250 | 26,250 | ✅ U자 재현 (1169문항, primacy +0.03, recency +0.23) | ✅ recency만, 작음 (1250문항, primacy −0.05, recency +0.03) [그래프](results/litm/plots/u_curve_musique2hop_19docs_q1250_hosted_vllm_meta-llama_Llama-3.1-8B-Instruct+hosted_vllm_meta-llama_Llama-2-13b-chat-hf.png) | ✅ recency만 (+0.09) | ✅ U자, 작음 (primacy +0.02, recency +0.03) | ⬜  |
+| A | MuSiQue 2-hop, 정답 문단 **원본대로 2개** (hop1·hop2 위치 따로) | `musique2hop_split` | oracle(정방향), oracle_rev, 위치 쌍 26개 (아래 표) | 2-hop 1250 (같은 질문) | 36,250 | ✅ 순서 효과 +0.027 [+0.018, +0.037] (1174문항) | ✅ 순서 효과 −0.013 [−0.025, −0.002], 답 문서가 20번이면 오히려 낮음 [히트맵](results/litm/plots/pair_heatmap_musique2hop_split_20docs_q1250_hosted_vllm_meta-llama_Llama-3.1-8B-Instruct+hosted_vllm_meta-llama_Llama-2-13b-chat-hf.png) | ✅ 순서 효과 +0.014 [+0.004, +0.024] | ✅ 순서 효과 −0.016 [−0.026, −0.006] | ⬜  |
+| C-0 | 3-hop 여유 폭 점검: 합친 쪽 | `musique3hop` | closed-book, oracle(합친 1문서) | 3-hop 746 (체인 558 + 합류 188) | 1,492 | ✅ closed-book 0.06, oracle 0.64 | ✅ closed-book 0.08, oracle 0.67 | ✅ | ✅ | ⬜  |
+| C-0 | 3-hop 여유 폭 점검: 원본 문단 쪽 | `musique3hop_split` | oracle(hop1→2→3), oracle_rev(hop3→2→1) | 3-hop 746 | 2,238 (closed-book 공유) | ✅ oracle 0.61, 역순 0.57 → 여유 폭 충분, C 진행 | ✅ oracle 0.65, 역순 0.65 [기준선](results/litm/plots/baselines_musique_hosted_vllm_meta-llama_Llama-3.1-8B-Instruct+hosted_vllm_meta-llama_Llama-2-13b-chat-hf.png) | ✅ oracle 0.56, 역순 0.59 | ✅ oracle 0.74, 역순 0.75 | ⬜  |
+| C-1 | 3-hop 합친 문단 위치 | | 위치 1, 10, 18 | | | ✖ 제외 (거리 문제는 2-hop에서 답이 나옴) | ✖ | ✖ | ✖ | ✖  |
+| C-2 | 3-hop 원본 문단, 세 자리 {1,10,20} 순열 | `musique3hop_split` | 순열 6개 (아래 표) | 3-hop 746 | +4,476 | ✅ 답 문서 맨 뒤 +0.146 [+0.119, +0.172], 추론 순서 −0.010 (효과 없음), 636문항 | ✅ 답 문서 맨 뒤 **−0.059** [−0.082, −0.035], 추론 순서 −0.013 (효과 없음), 746문항 [그래프](results/litm/plots/permutations_musique3hop_split_20docs_q746_hosted_vllm_meta-llama_Llama-3.1-8B-Instruct+hosted_vllm_meta-llama_Llama-2-13b-chat-hf.png) | ✅ 답 문서 맨 뒤 −0.021 (차이 없음), 추론 순서 −0.008 (효과 없음) | ✅ 답 문서 맨 뒤 −0.037 [−0.056, −0.016], 추론 순서 −0.038 (역순이 유리) | ⬜  |
+| B | 오답을 주장하는 문서 | | | | | ✖ 제외 | ✖ | ✖ | ✖ | ✖  |
 
 C-0 판단 기준은 "3-hop의 원본 oracle이 0.3 미만이면 C를 2-hop으로 한정"이었다. 결과는 0.61(3hop1 0.65, 3hop2 0.50)이라 C-2를 진행한다. C-1과 원래 배치 12개는 거리 문제가 2-hop에서 "효과 없음"으로 나왔으므로 제외하고, C-2는 순열 6개로 줄였다.
 
@@ -34,13 +34,13 @@ C-0 판단 기준은 "3-hop의 원본 oracle이 0.3 미만이면 C를 2-hop으�
 
 | 그래프 | 내용 |
 |---|---|
-| [NQ U자](results/litm/plots/u_curve_20docs_q1000_hosted_vllm_meta-llama_Llama-3.1-8B-Instruct+hosted_vllm_meta-llama_Llama-2-13b-chat-hf.png) | 재현: 정답 위치 1–20. Llama-2는 U자, Llama-3.1은 앞쪽만 높고 끝이 가장 낮음 |
-| [MuSiQue 2-hop U자](results/litm/plots/u_curve_musique2hop_19docs_q1250_hosted_vllm_meta-llama_Llama-3.1-8B-Instruct+hosted_vllm_meta-llama_Llama-2-13b-chat-hf.png) | 합친 정답 문단 위치 1–19. Llama-2는 recency +0.23, Llama-3.1은 거의 평평 (+0.03) |
-| [2-hop 위치 쌍 히트맵](results/litm/plots/pair_heatmap_musique2hop_split_20docs_q1250_hosted_vllm_meta-llama_Llama-3.1-8B-Instruct+hosted_vllm_meta-llama_Llama-2-13b-chat-hf.png) | hop1 × hop2 위치, 가장자리에 hop별 평균. Llama-2는 hop2(답 문서)가 20번일 때, Llama-3.1은 hop1(다리 문서)이 20번일 때 밝다 |
-| [MuSiQue 기준선](results/litm/plots/baselines_musique_hosted_vllm_meta-llama_Llama-3.1-8B-Instruct+hosted_vllm_meta-llama_Llama-2-13b-chat-hf.png) | closed-book / 합친 oracle / 원본 oracle 정방향·역순 × 2-hop, 3hop1, 3hop2 |
-| [3-hop 순열](results/litm/plots/permutations_musique3hop_split_20docs_q746_hosted_vllm_meta-llama_Llama-3.1-8B-Instruct+hosted_vllm_meta-llama_Llama-2-13b-chat-hf.png) | hop3(답 문서) 위치 × hop1·hop2 순서. Llama-2는 답 문서가 20번일 때만 높고, Llama-3.1은 20번일 때 가장 낮다 |
+| [NQ U자](results/litm/plots/u_curve_20docs_q1000_hosted_vllm_meta-llama_Llama-2-13b-chat-hf+hosted_vllm_meta-llama_Llama-3.1-8B-Instruct+hosted_vllm_Qwen_Qwen2.5-7B-Instruct+hosted_vllm_Qwen_Qwen3-8B.png) | 재현: 정답 위치 1–20. 네 모델 모두 맨 앞이 유리. 끝 쪽 이점은 Llama-2가 가장 크고 신세대(Llama-3.1, Qwen3)에서는 없음 |
+| [MuSiQue 2-hop U자](results/litm/plots/u_curve_musique2hop_19docs_q1250_hosted_vllm_meta-llama_Llama-2-13b-chat-hf+hosted_vllm_meta-llama_Llama-3.1-8B-Instruct+hosted_vllm_Qwen_Qwen2.5-7B-Instruct+hosted_vllm_Qwen_Qwen3-8B.png) | 합친 정답 문단 위치 1–19. recency: Llama-2 +0.23, Qwen2.5 +0.09, Llama-3.1·Qwen3 +0.03 |
+| [2-hop 위치 쌍 히트맵](results/litm/plots/pair_heatmap_musique2hop_split_20docs_q1250_hosted_vllm_meta-llama_Llama-2-13b-chat-hf+hosted_vllm_meta-llama_Llama-3.1-8B-Instruct+hosted_vllm_Qwen_Qwen2.5-7B-Instruct+hosted_vllm_Qwen_Qwen3-8B.png) | hop1 × hop2 위치, 가장자리에 hop별 평균. Llama-2만 hop2(답 문서)가 20번일 때 밝고, 나머지 세 모델은 hop1(다리 문서)이 양 끝일 때 밝다 |
+| [MuSiQue 기준선](results/litm/plots/baselines_musique_hosted_vllm_meta-llama_Llama-2-13b-chat-hf+hosted_vllm_meta-llama_Llama-3.1-8B-Instruct+hosted_vllm_Qwen_Qwen2.5-7B-Instruct+hosted_vllm_Qwen_Qwen3-8B.png) | closed-book / 합친 oracle / 원본 oracle 정방향·역순 × 2-hop, 3hop1, 3hop2 |
+| [3-hop 순열](results/litm/plots/permutations_musique3hop_split_20docs_q746_hosted_vllm_meta-llama_Llama-2-13b-chat-hf+hosted_vllm_meta-llama_Llama-3.1-8B-Instruct+hosted_vllm_Qwen_Qwen2.5-7B-Instruct+hosted_vllm_Qwen_Qwen3-8B.png) | hop3(답 문서) 위치 × hop1·hop2 순서. 답 문서가 20번일 때 유리한 것은 Llama-2뿐. 추론 순서로 이득을 본 모델은 없음 |
 
-모델별 단독 그래프는 파일 이름 끝이 모델 하나뿐인 것(`…_Llama-2-13b-chat-hf.png`, `…_Llama-3.1-8B-Instruct.png`)이다. 해석은 [doc/results.md](doc/results.md).
+모델별 단독 그래프는 파일 이름 끝이 모델 하나뿐인 것(`…_Llama-2-13b-chat-hf.png`, `…_Llama-3.1-8B-Instruct.png`)이다. 해석은 [doc/results.md](doc/results.md), 요약은 [doc/summary.md](doc/summary.md).
 
 ### A: 2-hop 위치 쌍 26개 (`harness.two_hop_pairs`)
 
