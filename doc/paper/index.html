@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Lost in the Middle 재현과 컨텍스트 창 점유율에 따른 해석">
+  <title>문서 위치 효과는 모델이 바뀌어도 유지되는가</title>
+
+  <!-- 레이아웃은 Nerfies 프로젝트 페이지(CC BY-SA 4.0)를 따랐다. 원본의 Google Analytics 코드는 넣지 않았다. -->
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&family=Google+Sans&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bulma@0.9.4/css/bulma.min.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fortawesome/fontawesome-free@6.5.2/css/all.min.css">
+
+  <style>
+    body { font-family: 'Google Sans', 'Noto Sans KR', sans-serif; color: #2b2b2b; }
+    .publication-title { font-family: 'Google Sans', 'Noto Sans KR', sans-serif; line-height: 1.35 !important; }
+    .publication-subtitle { color: #555; font-size: 1.25rem; margin-top: .6rem; }
+    .publication-authors { font-size: 1.2rem; margin-top: 1.2rem; }
+    .publication-authors .author-block { margin: 0 .6rem; }
+    .publication-venue { color: #777; font-size: 1rem; margin-top: .3rem; }
+    .publication-links { margin-top: 1.4rem; }
+    .publication-links .button { margin: 4px; }
+
+    .teaser .hero-body { padding-top: 0; padding-bottom: 2.5rem; }
+    .teaser img { border-radius: 6px; }
+    .teaser .subtitle { font-size: 1.05rem; margin-top: 1rem; line-height: 1.7; }
+
+    .section { padding: 2.5rem 1.5rem; }
+    .section.alt { background: #fafafa; }
+    .title.is-3 { margin-bottom: 1.4rem; }
+    .content p, .content li { line-height: 1.8; }
+
+    .stat-grid { margin-top: .5rem; }
+    .stat { text-align: center; padding: 1.2rem .5rem; border-radius: 8px; background: #fff; border: 1px solid #ececec; height: 100%; }
+    .stat .num { font-size: 2rem; font-weight: 700; color: #2f6299; line-height: 1.2; }
+    .stat .label { font-size: .92rem; color: #666; margin-top: .4rem; }
+
+    .finding { margin-bottom: 2.8rem; }
+    .finding:last-child { margin-bottom: 0; }
+    .finding h4 { font-size: 1.2rem; font-weight: 700; margin-bottom: .6rem; }
+    .finding .badge { display: inline-block; background: #2f6299; color: #fff; border-radius: 999px; width: 1.7rem; height: 1.7rem; line-height: 1.7rem; text-align: center; font-size: .9rem; margin-right: .5rem; }
+    .finding figure { margin: 1.2rem 0 0; }
+    .finding figcaption { font-size: .9rem; color: #777; margin-top: .4rem; text-align: center; }
+
+    table.util td, table.util th { vertical-align: middle; }
+    table.util td.hl { color: #2f6299; font-weight: 700; }
+
+    pre.bibtex { background: #f5f5f5; font-size: .85rem; border-radius: 6px; white-space: pre-wrap; }
+    .footer { padding: 2.5rem 1.5rem; }
+    .footer p { font-size: .9rem; color: #666; }
+  </style>
+</head>
+<body>
+
+<!-- 제목, 저자, 링크 버튼 -->
+<section class="hero">
+  <div class="hero-body">
+    <div class="container is-max-desktop">
+      <div class="has-text-centered">
+        <h1 class="title is-2 publication-title">문서 위치 효과는 모델이 바뀌어도 유지되는가</h1>
+        <p class="publication-subtitle"><em>Lost in the Middle</em>의 재현과 컨텍스트 창 점유율에 따른 해석</p>
+
+        <div class="publication-authors">
+          <span class="author-block">송영석</span>
+          <span class="author-block">정영석</span>
+        </div>
+        <div class="publication-venue">과제 보고서 · 2026</div>
+
+        <div class="publication-links">
+          <a href="main.pdf" class="button is-dark is-rounded">
+            <span class="icon"><i class="fas fa-file-pdf"></i></span><span>Paper</span>
+          </a>
+          <a href="https://github.com/yeongseoksong/context-study" class="button is-dark is-rounded">
+            <span class="icon"><i class="fab fa-github"></i></span><span>Code</span>
+          </a>
+          <a href="https://github.com/nelson-liu/lost-in-the-middle" class="button is-dark is-rounded">
+            <span class="icon"><i class="fas fa-database"></i></span><span>Data (원 논문)</span>
+          </a>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- 대표 그림 -->
+<section class="hero teaser">
+  <div class="container is-max-desktop">
+    <div class="hero-body">
+      <img src="figures/paper_fig3_four_models.png" alt="네 모델의 정답 문서 위치별 정답률">
+      <h2 class="subtitle has-text-centered">
+        정답 문서를 맨 끝으로 옮길 때 크게 오르는 모델은 컨텍스트 창이 거의 찬 <b>Llama-2뿐</b>이다.<br>
+        창에 여유가 있는 Llama-3.1, Qwen2.5, Qwen3에서는 맨 끝의 이점이 거의 사라졌다.
+      </h2>
+    </div>
+  </div>
+</section>
+
+<!-- 초록 -->
+<section class="section alt">
+  <div class="container is-max-desktop">
+    <div class="columns is-centered has-text-centered">
+      <div class="column is-four-fifths">
+        <h2 class="title is-3">Abstract</h2>
+        <div class="content has-text-justified">
+          <p>
+            언어모델은 정답 문서가 입력의 가운데에 있을 때 정확도가 떨어진다고 알려져 있다(Liu et al., 2024).
+            본 연구는 이 결과를 Llama-2-13b-chat으로 재현하고, 컨텍스트 창이 더 큰 모델과
+            근거가 여러 문서에 나뉜 질문으로 확장했다.
+          </p>
+          <p>
+            같은 입력이 Llama-2의 창은 71~86%를 채우지만 나머지 세 모델의 창은 10% 미만만 채운다.
+            본 연구는 이 <b>컨텍스트 창 점유율</b>의 차이를 맨 끝 의존이 사라진 유력한 요인으로 추론한다.
+            또 근거 세 개를 입력 전체에 고르게 놓아도 네 모델 모두 근거만 주었을 때보다
+            정답률이 평균 18.8~26.7%p 낮았다. 문서 배치는 정답률을 높이지만, 모델의 한계를 넘어서지는 못했다.
+          </p>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- 모델과 점유율 -->
+<section class="section">
+  <div class="container is-max-desktop">
+    <h2 class="title is-3 has-text-centered">같은 입력, 다른 점유율</h2>
+    <div class="columns stat-grid">
+      <div class="column"><div class="stat"><div class="num">71~86%</div><div class="label">Llama-2-13b-chat<br>창 4,096 토큰</div></div></div>
+      <div class="column"><div class="stat"><div class="num">~2%</div><div class="label">Llama-3.1-8B-Instruct<br>창 131,072 토큰</div></div></div>
+      <div class="column"><div class="stat"><div class="num">8~9%</div><div class="label">Qwen2.5-7B-Instruct<br>창 32,768 토큰</div></div></div>
+      <div class="column"><div class="stat"><div class="num">8~9%</div><div class="label">Qwen3-8B<br>창 32,768 토큰</div></div></div>
+    </div>
+    <p class="has-text-centered has-text-grey mt-3">
+      문서 20개로 만든 프롬프트(평균 2.5~3.5천 토큰)가 각 모델의 컨텍스트 창을 채우는 비율.
+      네 모델 모두 디코더만 쓰는 Transformer로 핵심 구조는 거의 같다.
+    </p>
+  </div>
+</section>
+
+<!-- 핵심 결과 -->
+<section class="section alt">
+  <div class="container is-max-desktop">
+    <h2 class="title is-3 has-text-centered">핵심 결과</h2>
+
+    <div class="finding content">
+      <h4><span class="badge">1</span>맨 끝 의존은 창이 거의 찬 Llama-2에서만</h4>
+      <p>
+        정답 문서를 가운데에서 맨 끝으로 옮기면 Llama-2는 NQ에서 <b>+11.3%p</b>, 2-hop에서 <b>+22.6%p</b> 올랐다.
+        나머지 세 모델은 NQ에서 0~2.7%p, 2-hop에서 3~9%p에 그쳤다.
+        파라미터가 더 적은 Llama-3.1(8B)이 가운데의 근거를 Llama-2(13B)보다 12.6~16.7%p 더 잘 찾았다.
+      </p>
+      <figure>
+        <img src="figures/paper_fig2_llama2_llama31.png" alt="Llama-2와 Llama-3.1의 위치별 정답률">
+        <figcaption>Llama-2(점유율 71~86%)와 Llama-3.1(약 2%)의 정답 문서 위치별 정답률.</figcaption>
+      </figure>
+    </div>
+
+    <div class="finding content">
+      <h4><span class="badge">2</span>근거가 둘이면 근거 전체의 배치가 중요</h4>
+      <p>
+        두 근거가 양 끝에 있을 때, Llama-2는 답 문서가 맨 앞이면 맨 끝일 때보다 <b>8.9%p</b> 낮았다.
+        나머지 세 모델에서는 이런 손해가 없었다. 반면 중간 단서가 든 다리 문서가 가운데에 있으면
+        네 모델 모두 정답률이 <b>3.2~11.6%p</b> 낮아졌다.
+      </p>
+      <figure>
+        <img src="figures/paper_fig4_2hop_heatmaps.png" alt="2-hop 배치별 정답률 히트맵">
+        <figcaption>다리 문서(세로)와 답 문서(가로)의 위치에 따른 정답률(%).</figcaption>
+      </figure>
+    </div>
+
+    <div class="finding content">
+      <h4><span class="badge">3</span>고르게 놓아도 컨텍스트 손실은 남는다</h4>
+      <p>
+        3-hop 근거 세 개를 1·10·20번에 고르게 놓아도, 근거만 줄 때보다 평균 <b>18.8~26.7%p</b> 낮았다.
+        가장 유리한 배치에서도 <b>15.1~19.9%p</b>의 손실이 남았다.
+        답 문서를 맨 끝에 두는 이점(+14.9%p)은 Llama-2에서만 나타났다.
+      </p>
+      <figure>
+        <img src="figures/paper_fig6_3hop_models.png" alt="3-hop 답 문서 위치별 정답률">
+        <figcaption>네 모델의 3-hop 답 문서 위치별 정답률. 파선(근거만 줄 때)과의 차이가 컨텍스트 손실이다.</figcaption>
+      </figure>
+    </div>
+  </div>
+</section>
+
+<!-- 시사점 -->
+<section class="section">
+  <div class="container is-max-desktop content">
+    <h2 class="title is-3 has-text-centered">시사점</h2>
+    <ul>
+      <li>한 모델에서 얻은 문서 배치 규칙을 다른 모델에 그대로 쓰기 어렵다. 실제로 쓸 모델과 입력 길이에서 검증해야 한다.</li>
+      <li>위치 편향을 보고할 때는 입력 길이와 함께 <b>컨텍스트 창 점유율</b>도 밝히는 것이 좋다.</li>
+      <li>근거가 여러 개일 때는 답 문서만이 아니라 근거 전체를 어디에 함께 둘지 고려해야 한다.</li>
+      <li>문서 배치는 보조 수단이다. 긴 입력에서 근거를 활용하는 모델 자체의 능력이 더 중요하다.</li>
+    </ul>
+  </div>
+</section>
+
+<!-- 인용 -->
+<section class="section alt" id="BibTeX">
+  <div class="container is-max-desktop content">
+    <h2 class="title is-3">BibTeX</h2>
+    <pre class="bibtex"><code>@misc{song2026position,
+  title  = {문서 위치 효과는 모델이 바뀌어도 유지되는가: Lost in the Middle의 재현과 컨텍스트 창 점유율에 따른 해석},
+  author = {송영석 and 정영석},
+  year   = {2026},
+  note   = {과제 보고서}
+}</code></pre>
+  </div>
+</section>
+
+<footer class="footer">
+  <div class="container is-max-desktop">
+    <div class="content has-text-centered">
+      <p>
+        이 페이지는 <a href="https://github.com/nerfies/nerfies.github.io">Nerfies</a> 프로젝트 페이지의
+        레이아웃을 바탕으로 만들었으며,
+        <a rel="license" href="http://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>을 따릅니다.
+      </p>
+    </div>
+  </div>
+</footer>
+
+</body>
+</html>
