@@ -10,3 +10,6 @@ __pycache__/
 data/raw/
 
 # results/ is committed: litm/*.jsonl = raw model outputs, summary/*.json = what the web reads
+
+
+notify
