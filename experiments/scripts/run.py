@@ -19,7 +19,7 @@ from __future__ import annotations
 
 import sys
 
-from harness import Dataset, Model, Ollama, SplitGold, UCurve, Vllm, main, three_hop_permutations, two_hop_pairs
+from harness import Dataset, Model, Ollama, SplitGold, ThreeHopEnd, UCurve, Vllm, main, three_hop_permutations, two_hop_pairs
 
 from context_study.task import LLAMA2_CHAT_SYSTEM_PROMPT
 
@@ -34,6 +34,8 @@ DATASETS: dict[str, Dataset] = {
     "musique3hop": UCurve(n_docs=18, positions=(), source="musique3hop"),   # closed-book + 합친 oracle (C-0)
     # 나눈 oracle 정방향·역방향 (C-0) + 세 자리 {1,10,20} 순열 6개 (C-2)
     "musique3hop_split": SplitGold(hops=3, placements=three_hop_permutations()),
+    # 세 근거를 맨 끝 {18,19,20} 에 모은 순열 6개 vs 위의 고르게 놓은 6개 (C-3). 이미 돌린 모델은 새 6개만 호출
+    "musique3hop_end": ThreeHopEnd(),
 }
 
 # ── 모델 ──────────────────────────────────────────────────────────────

@@ -24,6 +24,7 @@ Lost in the Middle (Liu et al., 2023) 재현: 정답 문서 위치별 정확도�
 | C-0 | 3-hop 여유 폭 점검: 원본 문단 쪽 | `musique3hop_split` | oracle(hop1→2→3), oracle_rev(hop3→2→1) | 3-hop 746 | 2,238 (closed-book 공유) | ✅ oracle 0.61, 역순 0.57 → 여유 폭 충분, C 진행 | ✅ oracle 0.65, 역순 0.65 [기준선](results/litm/plots/baselines_musique_hosted_vllm_meta-llama_Llama-3.1-8B-Instruct+hosted_vllm_meta-llama_Llama-2-13b-chat-hf.png) | ✅ oracle 0.56, 역순 0.59 | ✅ oracle 0.74, 역순 0.75 | ⬜  |
 | C-1 | 3-hop 합친 문단 위치 | | 위치 1, 10, 18 | | | ✖ 제외 (거리 문제는 2-hop에서 답이 나옴) | ✖ | ✖ | ✖ | ✖  |
 | C-2 | 3-hop 원본 문단, 세 자리 {1,10,20} 순열 | `musique3hop_split` | 순열 6개 (아래 표) | 3-hop 746 | +4,476 | ✅ 답 문서 맨 뒤 +0.146 [+0.119, +0.172], 추론 순서 −0.010 (효과 없음), 636문항 | ✅ 답 문서 맨 뒤 **−0.059** [−0.082, −0.035], 추론 순서 −0.013 (효과 없음), 746문항 [그래프](results/litm/plots/permutations_musique3hop_split_20docs_q746_hosted_vllm_meta-llama_Llama-3.1-8B-Instruct+hosted_vllm_meta-llama_Llama-2-13b-chat-hf.png) | ✅ 답 문서 맨 뒤 −0.021 (차이 없음), 추론 순서 −0.008 (효과 없음) | ✅ 답 문서 맨 뒤 −0.037 [−0.056, −0.016], 추론 순서 −0.038 (역순이 유리) | ⬜  |
+| C-3 | 3-hop 원본 문단, 세 근거를 맨 끝에 모음 | `musique3hop_end` | {18,19,20} 순열 6개 (비교 대상 {1,10,20} 6개는 C-2 결과 재사용) | 3-hop 746 | +4,476 | ⬜ | ⬜ | ⬜ | ⬜ | ⬜  |
 | B | 오답을 주장하는 문서 | | | | | ✖ 제외 | ✖ | ✖ | ✖ | ✖  |
 
 C-0 판단 기준은 "3-hop의 원본 oracle이 0.3 미만이면 C를 2-hop으로 한정"이었다. 결과는 0.61(3hop1 0.65, 3hop2 0.50)이라 C-2를 진행한다. C-1과 원래 배치 12개는 거리 문제가 2-hop에서 "효과 없음"으로 나왔으므로 제외하고, C-2는 순열 6개로 줄였다.

@@ -304,6 +304,55 @@ def permutation_accuracy(df: pd.DataFrame) -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
+def end_cluster_test(df: pd.DataFrame, end_slots: tuple[int, ...], n_boot: int = 2000, seed: int = 0) -> pd.DataFrame:
+    """3-hop 세 근거를 맨 끝에 모은 배치와 고르게 놓은 배치의 짝지은 비교. (모델, hop 설정, 비교)마다 한 줄.
+
+    end_slots = 맨 끝 세 자리 (0-indexed). 근거가 모두 이 안에 있으면 '맨 끝', 아니면 '고른 배치'로 본다.
+    비교 (질문마다 정답률의 차이 → 질문 bootstrap 95% CI):
+      end_vs_even        : 맨 끝 배치 평균 - 고른 배치 평균
+      end_vs_even_ans20  : 같은 비교를 답 문서가 마지막 자리인 배치끼리만 (다리 문서의 자리만 다름)
+      loss_even, loss_end: oracle(근거만) - 각 배치 평균 = 컨텍스트 손실
+    """
+    rng = np.random.default_rng(seed)
+    last = max(end_slots)
+    rows = []
+    for setting, g in _by_hop_setting(_three_hop_sweep(df)):
+        for model, h in g.groupby("model"):
+            wide = h.pivot_table(index="cond_q_idx", columns=["cond_gold_pos", "cond_gold_pos2", "cond_gold_pos3"],
+                                 values="correct").dropna()  # 모든 배치를 답한 질문만
+            end_cols = []
+            even_cols = []
+            for col in wide.columns:
+                if set(col) == set(end_slots):
+                    end_cols.append(col)
+                else:
+                    even_cols.append(col)
+            if wide.empty or not end_cols or not even_cols:
+                continue
+            end_last_cols = [col for col in end_cols if col[2] == last]    # 답 문서(hop3)가 마지막 자리
+            even_last_cols = [col for col in even_cols if col[2] == last]
+
+            is_oracle = (df["model"] == model) & (df["cond_mode"] == "oracle")
+            oracle = df[is_oracle].set_index("cond_q_idx")["correct"].reindex(wide.index)
+            end = wide[end_cols].mean(axis=1)
+            even = wide[even_cols].mean(axis=1)
+            diffs = {
+                "end_vs_even": end - even,
+                "end_vs_even_ans20": wide[end_last_cols].mean(axis=1) - wide[even_last_cols].mean(axis=1),
+                "loss_even": oracle - even,
+                "loss_end": oracle - end,
+            }
+            for contrast, diff_by_question in diffs.items():
+                diff = diff_by_question.dropna().to_numpy()
+                if len(diff) == 0:
+                    continue
+                boot = rng.integers(0, len(diff), (n_boot, len(diff)))
+                lo, hi = np.percentile(diff[boot].mean(axis=1), [2.5, 97.5])
+                rows.append({"model": model, "hop_setting": setting, "contrast": contrast, "n_q": len(diff),
+                             "effect": float(diff.mean()), "lo": float(lo), "hi": float(hi)})
+    return pd.DataFrame(rows)
+
+
 def permutation_test(df: pd.DataFrame, n_boot: int = 2000, seed: int = 0) -> pd.DataFrame:
     """3-hop 세 자리 순열 설계의 짝지은 비교. (모델, hop 설정, 비교)마다 한 줄.
 

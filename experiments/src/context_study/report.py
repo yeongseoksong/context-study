@@ -194,6 +194,34 @@ def plot_permutations(df: pd.DataFrame, perm: pd.DataFrame, out_png: Path | None
     return fig
 
 
+def plot_end_cluster(df: pd.DataFrame, end_slots: tuple[int, ...], out_png: Path | None = None) -> plt.Figure:
+    """3-hop: 고르게 놓은 배치 / 맨 끝에 모은 배치 / oracle(근거만)의 평균 정확도. x = 모델."""
+    sweep = df[df["cond_mode"].isna()]
+    positions = sweep[["cond_gold_pos", "cond_gold_pos2", "cond_gold_pos3"]]
+    is_end = positions.isin(end_slots).all(axis=1)  # 세 근거가 모두 맨 끝 자리에 있는 행
+    groups = [
+        ("evenly spaced", sweep[~is_end]),
+        ("all at end", sweep[is_end]),
+        ("oracle", df[df["cond_mode"] == "oracle"]),
+    ]
+    models = sorted(df["model"].unique())
+    width = 0.26
+    fig, ax = plt.subplots(figsize=(2.6 * len(models) + 2, 4.2))
+    for k, (label, part) in enumerate(groups):
+        acc = part.groupby("model")["correct"].mean().reindex(models)
+        xs = [i + (k - 1) * width for i in range(len(models))]
+        bars = ax.bar(xs, acc, width, label=label)
+        ax.bar_label(bars, fmt="%.2f", fontsize=7, padding=2)
+    short_names = [model.split("/")[-1] for model in models]
+    ax.set_xticks(range(len(models)), short_names, fontsize=8)
+    ax.set_ylabel("Accuracy (best subspan EM)")
+    ax.grid(axis="y", alpha=0.3)
+    ax.legend(fontsize=7)
+    fig.tight_layout()
+    _save(fig, out_png)
+    return fig
+
+
 def _save(fig: plt.Figure, out_png: Path | None) -> None:
     if out_png is None:
         return

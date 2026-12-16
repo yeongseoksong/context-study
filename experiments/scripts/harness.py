@@ -26,6 +26,7 @@ from dotenv import load_dotenv
 from context_study.analysis import (
     accuracy_by_position,
     accuracy_table,
+    end_cluster_test,
     hop_position_effect,
     order_test,
     pair_accuracy,
@@ -36,7 +37,7 @@ from context_study.analysis import (
 from context_study.data import GOLD_POS_KEYS, Instance, load_musique_merged_at, load_musique_split_at, load_with_gold_at, musique_n_docs
 from context_study.llm import check_setup
 from context_study.paths import EXPERIMENTS_DIR, RESULTS_DIR
-from context_study.report import export_summary, plot_pair_heatmap, plot_permutations, plot_u_curve
+from context_study.report import export_summary, plot_end_cluster, plot_pair_heatmap, plot_permutations, plot_u_curve
 from context_study.runner import run_batch
 from context_study.store import failed_uids, load_results, results_path
 
@@ -181,9 +182,13 @@ def two_hop_pairs() -> tuple[tuple[int, ...], ...]:
 THREE_HOP_SLOTS = (0, 9, 19)
 
 
-def three_hop_permutations() -> tuple[tuple[int, ...], ...]:
+# 3-hop: 세 근거를 맨 끝 세 자리 {18, 19, 20} 에 모은 배치. 고르게 놓은 THREE_HOP_SLOTS 와 비교한다.
+THREE_HOP_END_SLOTS = (17, 18, 19)
+
+
+def three_hop_permutations(slots: tuple[int, ...] = THREE_HOP_SLOTS) -> tuple[tuple[int, ...], ...]:
     out = []
-    for perm in itertools.permutations(THREE_HOP_SLOTS):  # 6개
+    for perm in itertools.permutations(slots):  # 6개
         out.append(perm)
     return tuple(out)
 
@@ -266,6 +271,32 @@ class SplitGold:
             plot_pair_heatmap(df, pairs, hop_position_effect(pairs, GRID), out_png)
             return
         plot_permutations(df, permutation_accuracy(df), out_png)
+
+
+@dataclass(frozen=True)
+class ThreeHopEnd(SplitGold):
+    """3-hop 근거를 맨 끝에 모은 배치 6개 + 비교 대상인 고르게 놓은 배치 6개.
+
+    질문: 근거를 고르게 놓아도 남는 컨텍스트 손실이, 맨 끝에 모으면 줄어드는가?
+    고르게 놓은 배치와 기준선은 musique3hop_split 과 uid 가 같아서, 이미 돌린 모델은 새 배치 6개만 호출한다.
+    """
+
+    hops: int = 3
+    placements: tuple[tuple[int, ...], ...] = three_hop_permutations(THREE_HOP_END_SLOTS) + three_hop_permutations()
+
+    @property
+    def plot_kind(self) -> str:
+        return "end_cluster"
+
+    @property
+    def name(self) -> str:
+        return "musique3hop_end_20docs"
+
+    def analyze(self, df: pd.DataFrame) -> pd.DataFrame | None:
+        return end_cluster_test(df, THREE_HOP_END_SLOTS)
+
+    def plot(self, df: pd.DataFrame, out_png: Path) -> None:
+        plot_end_cluster(df, THREE_HOP_END_SLOTS, out_png)
 
 
 # ── 모델 구현 ─────────────────────────────────────────────────────────
@@ -369,8 +400,12 @@ def print_verdicts(verdicts: pd.DataFrame) -> None:
     if "contrast" in verdicts:
         names = {"answer_at_end": "hop3(답 문서)가 맨 뒤 - 아닐 때",
                  "hop1_first": "hop1이 hop2 앞 - 뒤",
-                 "forward_vs_rev": "완전 정방향 - 완전 역방향"}
-        print("== 3-hop 순열 비교  (같은 세 자리, 질문끼리 짝지은 차이 [95% CI], 0을 안 포함하면 유의)")
+                 "forward_vs_rev": "완전 정방향 - 완전 역방향",
+                 "end_vs_even": "맨 끝에 모음 - 고르게 놓음",
+                 "end_vs_even_ans20": "맨 끝에 모음 - 고르게 놓음 (둘 다 답 문서 20번)",
+                 "loss_even": "손실: oracle - 고르게 놓음",
+                 "loss_end": "손실: oracle - 맨 끝에 모음"}
+        print("== 3-hop 배치 비교  (질문끼리 짝지은 차이 [95% CI], 0을 안 포함하면 유의)")
         for r in verdicts.itertuples():
             mark = "유의" if r.lo > 0 or r.hi < 0 else "-"
             print(f"  {r.model} [{r.hop_setting}, 질문 {r.n_q}개]  {names[r.contrast]}: "
